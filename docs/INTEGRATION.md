@@ -81,9 +81,13 @@ Measured values are filled in by `make report` once the headline run is evaluate
 
 ## Capacity
 
-Table 5 in the README gives p50/p95 server latency per window at 1, 4 and 16 concurrent calls on one RTX 4070, plus
-dropped windows. One GPU of that class handles the concurrency at which p95 stays under the hop (1 s) with no drops; the
-measured value is in that table.
+Table 5 (`results/tables/table5_service.md`) gives p50/p95 latency per window at 1, 4, 16 and 64 concurrent calls on
+one RTX 4070 (bf16, 4 s window, 1 s hop, 60 s synthetic Twilio calls). At 64 calls no window was dropped and the
+end-to-end p95 stayed near 115 ms, a ninth of the 1 s hop, with the GPU about a third busy; the test did not go
+higher, so 64 is a measured floor on capacity, not a ceiling. Two caveats for planning: single-call latency (~110 ms)
+is higher than at 4 calls (~50 ms) because the idle GPU drops to a low power state (METHOD.md, Environment), and
+all calls here are synthetic audio on a loopback socket, so real network time comes on top of L3. A CPU path exists
+(`--onnx` with the int8 export) for hosts without a GPU; its latency is not in the table yet.
 
 ## Known gaps
 

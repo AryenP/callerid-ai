@@ -65,4 +65,3 @@ consent and notice design and a conversation with counsel; see `docs/INTEGRATION
 ## Open items the build session still owes
 
 - Headline checkpoint and calibration file (R4 or R5, chosen on dev).
-- Measured latency table (Table 5) so the capacity line in INTEGRATION.md is real.
