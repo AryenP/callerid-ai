@@ -138,6 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("onnx", type=Path, help="variant export, e.g. export/<run>.int8.onnx; its sidecar is updated")
     p.add_argument("--dev", default="asv5:dev", metavar="DATASET:SPLIT", help="labelled dev protocol (asv5:dev)")
     p.add_argument("--scores", type=Path, help="score table; default <onnx>.<dataset>_<split>.tsv, resumed if present")
+    p.add_argument("--subset", help="list in data/splits/ (e.g. dev_sel, the 20,000-utterance per-epoch subset)")
     p.add_argument("--threads", type=int, default=4, help="ORT intra-op threads")
     p.add_argument("--batch", type=int, default=1, help="windows per ORT run; above 1, int8 scores depend on "
                                                          "their batch-mates (module docstring)")
@@ -153,14 +154,19 @@ def main(argv: list[str] | None = None) -> int:
     from callerid.data.protocols import load_protocol
 
     df = load_protocol(dataset, split)
+    if args.subset:
+        from callerid.data.protocols import load_split_list
+
+        df = df[df.utt_id.isin(set(load_split_list(args.subset)))].reset_index(drop=True)
     runner = OnnxRunner(args.onnx, threads=args.threads, max_batch=args.batch)
-    scores = score_protocol(runner, df, args.scores or Path(f"{args.onnx}.{dataset}_{split}.tsv"), args.batch)
+    tag = f"{dataset}_{split}" + (f"_{args.subset}" if args.subset else "")
+    scores = score_protocol(runner, df, args.scores or Path(f"{args.onnx}.{tag}.tsv"), args.batch)
     merged = df[["utt_id", "label"]].merge(scores, on="utt_id", how="inner")
     if len(merged) != len(df):
         raise SystemExit(f"{len(df) - len(merged)} of {len(df)} {dataset}/{split} utterances have no score")
     s, y = merged.score.to_numpy(np.float64), merged.label.to_numpy()
     calibration, thresholds, info = fit_calibration(s[y == 1], s[y == 0])
-    write_sidecar(args.onnx, with_calibration(meta, variant, calibration, thresholds, dev_set=f"{dataset}_{split}",
+    write_sidecar(args.onnx, with_calibration(meta, variant, calibration, thresholds, dev_set=tag,
                                               window_samples=runner.window_samples, **info))
     print(json.dumps({"onnx": str(args.onnx), "variant": variant, "calibration": list(calibration),
                       "thresholds": thresholds, **info}, indent=2))

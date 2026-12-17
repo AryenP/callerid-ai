@@ -93,13 +93,17 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--dataset", help="eval set to attack (default: the config's first eval set)")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     cfg = load_config(args.config)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     threshold, source = dev_threshold(cfg)
-    es = cfg["eval_sets"][0]
+    sets = [e for e in cfg["eval_sets"] if not args.dataset or e["dataset"] == args.dataset]
+    es = sets[0] if sets else None
+    if es is None:
+        raise SystemExit(f"{args.dataset} is not among the eval sets of {args.config}")
     picked = pick_spoofs(load_protocol(es["dataset"], es["split"]), args.n, args.seed)
     if args.ckpt != "best.pt":
         print(f"warning: the dev threshold comes from best.pt's dev scores, the attack uses {args.ckpt}")
