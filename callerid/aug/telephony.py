@@ -79,6 +79,7 @@ class TelephonyAugment:
 
         self._sos = butter(4, PHONE_BAND_HZ, btype="bandpass", fs=8000, output="sos")
         self._persistent: dict[str, ffmpeg_codecs.PersistentCodec] = {}
+        self._one_shot: set[str] = set()
 
     def __call__(self, x: np.ndarray, rng: np.random.Generator) -> np.ndarray:
         return self.process(x, rng)[0]
@@ -114,10 +115,16 @@ class TelephonyAugment:
             return g711.mulaw_decode(g711.mulaw_encode(x8))
         if codec == "alaw":
             return g711.alaw_decode(g711.alaw_encode(x8))
-        if self.persistent:
-            if codec not in self._persistent:
-                self._persistent[codec] = ffmpeg_codecs.PersistentCodec(codec, self.g726_bitrate)
-            return _from_int16(self._persistent[codec](_to_int16(x8)))
+        if self.persistent and codec not in self._one_shot:
+            try:
+                if codec not in self._persistent:
+                    self._persistent[codec] = ffmpeg_codecs.PersistentCodec(codec, self.g726_bitrate)
+                return _from_int16(self._persistent[codec](_to_int16(x8)))
+            except ffmpeg_codecs.CodecError as e:
+                # The codec closed its pipes; same output from one ffmpeg call per clip, only slower.
+                self._persistent.pop(codec, None)
+                self._one_shot.add(codec)
+                warnings.warn(f"persistent {codec} failed, using one-shot ffmpeg calls: {e}", stacklevel=2)
         if codec == "gsm":
             return _from_int16(ffmpeg_codecs.gsm_roundtrip(_to_int16(x8)))
         return _from_int16(ffmpeg_codecs.g726_roundtrip(_to_int16(x8), self.g726_bitrate))

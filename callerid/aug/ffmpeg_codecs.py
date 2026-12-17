@@ -166,6 +166,11 @@ class _Pipe:
                 self.proc.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
+                self.proc.wait()
+        self._drain.join(timeout=2)
+        for f in (self.proc.stdin, self.proc.stdout, self.proc.stderr):
+            if not f.closed:
+                f.close()
 
     def __del__(self):
         try:
@@ -226,7 +231,12 @@ class PersistentCodec:
         self._dec = _Pipe(self._dec_args)
         if self._dec_packet:
             zeros = np.zeros(2 * self.block, dtype=np.int16).tobytes()
-            self._silence = self._enc.exchange(zeros, self._bytes_for(2 * self.block))
+            try:
+                self._silence = self._enc.exchange(zeros, self._bytes_for(2 * self.block), timeout=2.0)
+            except CodecError as e:
+                # ffmpeg 6.1 keeps the last G.726 frame until stdin closes; 8.0 does not.
+                self.close()
+                raise CodecError(f"this ffmpeg holds back G.726 output, so it cannot stream it ({e})") from e
 
     def _bytes_for(self, n_samples: int) -> int:
         return n_samples * self._bytes_per // self._samples_per
