@@ -23,6 +23,9 @@ plus a ``{"event": "summary", ...}`` message when a stream closes, out to subscr
 drop-oldest queues; and ``webhook_url``, when set, is POSTed each result whose ``alert`` rises from false to
 true plus the same summary at close. Nothing on the side channel
 can block or fail the scoring path.
+
+``GET /dashboard`` serves a self-contained live monitor (``static/dashboard.html``) built on that side channel;
+``GET /dashboard/config`` gives it the thresholds and alert rule, which results do not carry.
 """
 from __future__ import annotations
 
@@ -35,16 +38,19 @@ import uuid
 from collections import OrderedDict, deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from importlib import resources
 
 import httpx
 import numpy as np
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse
 
 from . import twilio
 from .model_runner import DummyRunner, ModelRunner, calibrated_llr, decide, p_synthetic
 from .stream import StreamWindower, Window, mulaw_to_float, pcm16_to_float
 
 log = logging.getLogger("callerid.serve")
+DASHBOARD = resources.files("callerid.serve") / "static" / "dashboard.html"
 
 
 @dataclass(frozen=True)
@@ -441,6 +447,17 @@ def create_app(runner: ModelRunner, cfg: ServeConfig | None = None,
         if record is None:
             raise HTTPException(status_code=404, detail=f"unknown stream {stream_id}")
         return record.snapshot()
+
+    @app.get("/dashboard", response_class=HTMLResponse, include_in_schema=False)
+    async def dashboard() -> HTMLResponse:
+        """Read per request (through importlib.resources, so it also works from a wheel) to keep edits live."""
+        return HTMLResponse(DASHBOARD.read_text(encoding="utf-8"), headers={"Cache-Control": "no-cache"})
+
+    @app.get("/dashboard/config")
+    async def dashboard_config() -> dict:
+        """What the monitor needs to draw a result but results do not carry: thresholds and the alert rule."""
+        return {"model": runner.name, "thresholds": runner.thresholds, "alert_windows": cfg.alert_windows,
+                "ema_alpha": cfg.ema_alpha, "window_s": cfg.window_s, "hop_s": cfg.hop_s}
 
     @app.websocket("/ws/results")
     async def ws_results(ws: WebSocket) -> None:
