@@ -104,6 +104,10 @@ def main(argv: list[str] | None = None) -> int:
         ok = report["fp32"]["pass"]
         if args.int8:
             report["int8"] = parity(ref, score_onnx(report["paths"]["int8"], waves, args.threads), labels)
+        # Kept next to build_trt.py's trt_parity_<run>.json; callerid.bench.to_results turns both into rows.
+        out = Path("results/raw") / f"onnx_parity_{Path(args.checkpoint).parent.name}.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
     return 0 if ok else 1
 

@@ -61,3 +61,21 @@ def test_main_appends_rows_in_concurrency_order(tmp_path):
     assert list(df[df.metric == "latency"].concurrency.astype(int)) == [1, 1, 1, 4, 4, 4, 16, 16, 16]
     assert set(df.scope) == {"L1", "L2", "L3", "server", "client"}
     assert main(["--run", "none", "--raw", str(raw), "--results", str(results)]) == 1
+
+
+def test_parity_rows_cover_each_variant_and_record_the_gate():
+    from callerid.bench.to_results import parity_rows
+
+    report = {
+        "parity_data": {"dataset": "asv5", "split": "dev", "n": 800, "n_bona": 400},
+        "fp32": {"max_abs_diff": 8e-5, "mean_abs_diff": 1e-5, "eer_torch": 0.0275, "eer_onnx": 0.0275, "pass": True},
+        "int8": {"max_abs_diff": 3.5, "mean_abs_diff": 0.29, "eer_torch": 0.0275, "eer_onnx": 0.0275, "pass": False},
+    }
+    rows = parity_rows(report, "r4d", "abc1234")
+    assert {r["model"] for r in rows} == {"onnx-fp32", "onnx-int8"}
+    assert len(rows) == 6 and all(r["subset"] == "export_parity" and r["eval_set"] == "asv5_dev" for r in rows)
+    int8_max = next(r for r in rows if r["model"] == "onnx-int8" and r["metric"] == "max_abs_score_diff")
+    assert int8_max["value"] == 3.5 and int8_max["notes"] == "gate fail" and int8_max["n_spoof"] == 400
+    trt = parity_rows({"parity_data": report["parity_data"], "trt_fp16": report["fp32"]}, "r4d", "abc1234")
+    assert {r["model"] for r in trt} == {"trt-fp16"}
+

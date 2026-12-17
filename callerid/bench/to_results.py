@@ -92,6 +92,34 @@ def offline_rows(report: dict, run: str, commit: str, gpu_name: str = "") -> lis
     return rows
 
 
+# Export variants in an onnx_parity_<run>.json (scripts/export_onnx.py) or trt_parity_<run>.json (scripts/build_trt.py).
+PARITY_VARIANTS = {"fp32": "onnx-fp32", "int8": "onnx-int8", "trt_fp16": "trt-fp16"}
+
+
+def parity_rows(report: dict, run: str, commit: str) -> list[dict]:
+    """Per-utterance export parity against torch fp32: max/mean |score diff| and EER of the export, subset
+    ``export_parity``. The gate (|diff| < 0.05 on every utterance and EER equal to 2 dp) goes in ``notes``."""
+    data = report.get("parity_data") or {}
+    n, n_bona = int(data.get("n", 0)), int(data.get("n_bona", 0))
+    eval_set = f"{data.get('dataset', '?')}_{data.get('split', '?')}"
+    condition = f"{n} utterances ({n_bona} bona fide), seed 0"
+    stamp = datetime.now().astimezone().isoformat(timespec="seconds")
+    rows = []
+    for key, model in PARITY_VARIANTS.items():
+        r = report.get(key)
+        if not isinstance(r, dict):
+            continue
+        base = {"run": run, "model": model, "eval_set": eval_set, "subset": "export_parity", "condition": condition,
+                "n_bona": n_bona, "n_spoof": n - n_bona, "commit": commit, "timestamp": stamp}
+        gate = f"gate {'pass' if r.get('pass') else 'fail'}"
+        if "eer_onnx" in r:
+            rows.append({**base, "metric": "eer", "value": r["eer_onnx"],
+                         "notes": f"torch EER {r.get('eer_torch')}; {gate}"})
+        rows.append({**base, "metric": "max_abs_score_diff", "value": r["max_abs_diff"], "notes": gate})
+        rows.append({**base, "metric": "mean_abs_score_diff", "value": r["mean_abs_diff"], "notes": gate})
+    return rows
+
+
 def gpu_name_from_nvml() -> str:
     try:
         from . import gpu_state
@@ -121,6 +149,9 @@ def main(argv: list[str] | None = None) -> int:
     offline = raw / f"latency_offline_{args.run}.json"
     if offline.exists():
         rows += offline_rows(json.loads(offline.read_text()), args.run, commit, gpu_name)
+    for name in (f"onnx_parity_{args.run}.json", f"trt_parity_{args.run}.json"):
+        if (raw / name).exists():
+            rows += parity_rows(json.loads((raw / name).read_text()), args.run, commit)
     for path in sorted(raw.glob(f"replay_{args.run}_c*.json"), key=lambda p: int(p.stem.rsplit("_c", 1)[1])):
         summary = json.loads(path.read_text())
         gpu = gpu_window(samples, path.stat().st_mtime, float(summary.get("wall_s") or 0.0)) if samples else None
