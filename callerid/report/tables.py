@@ -66,7 +66,8 @@ def cell(
         & (df.eval_set == eval_set)
         & (df.condition == condition)
         & (df.metric == metric)
-        & (df.attack.fillna("") == attack)
+        # breakdown.py marks codec and phone-group rows attack="pooled"; overall rows leave it empty.
+        & df.attack.fillna("").isin((attack, "pooled") if attack == "" else (attack,))
     ]
     if r.empty:
         return "—"
@@ -83,14 +84,13 @@ def table1(df: pd.DataFrame) -> str:
     rows = ["| Run | EER % (95% CI) | minDCF | Published reference |", "|---|---|---|---|"]
     refs = {
         "r0_aasist_orig": "0.83% EER (AASIST paper)",
-        "r1_wavlm_la19": "WavLM-base + ECAPA 0.80% (Kulkarni 2024)",
         "r2_w2v2_la19": "—",
     }
     for run in ("r0_aasist_orig", "r1_wavlm_la19", "r2_w2v2_la19"):
         if run in set(df.run):
             rows.append(
                 f"| {RUN_LABELS[run]} | {cell(df, run, 'la19_eval', 'overall', 'eer', True)} | "
-                f"{cell(df, run, 'la19_eval', 'overall', 'min_dcf', False)} | {refs[run]} |"
+                f"{cell(df, run, 'la19_eval', 'overall', 'min_dcf', False)} | {refs.get(run, "—")} |"
             )
     return "\n".join(rows)
 
