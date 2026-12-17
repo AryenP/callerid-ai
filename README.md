@@ -25,6 +25,27 @@ Method, gates and conventions: [docs/METHOD.md](docs/METHOD.md). What a phone li
 [docs/WRITEUP.md](docs/WRITEUP.md). Product integration: [docs/INTEGRATION.md](docs/INTEGRATION.md).
 Interfaces: [docs/DESIGN.md](docs/DESIGN.md).
 
+## What is in the repository
+
+| Piece | Where | Run it |
+|---|---|---|
+| WavLM-base + AASIST countermeasure, telephony augmentation (G.711, G.726, GSM, packet loss, RawBoost) | `callerid/models`, `callerid/aug` | `make train RUN=r4_wavlm_asv5_tel` |
+| Official-metric evaluation: EER, minDCF, actDCF, Cllr, bootstrap CIs, per-codec and per-attack breakdowns, dev-only calibration | `callerid/eval`, `callerid/evaluate.py` | `make eval RUN=...` |
+| Streaming service: Twilio media-stream and raw-PCM WebSockets, micro-batching, EMA alert rule, results side channel and webhook | `callerid/serve` | `make serve RUN=...` |
+| Live call monitor (per-window score timeline, alerts) | `callerid/serve/static/dashboard.html` | open `/dashboard` on the service |
+| Load and latency benchmark (L1 inference, L2 server, L3 end to end, GPU utilisation) | `callerid/bench`, `scripts/bench_serve.sh` | `make bench-serve` |
+| Time to detection over 200 spliced calls + false alerts over 200 genuine calls, through the service's own alert rule | `callerid/bench/ttd_batch.py` | `make ttd RUN=...` |
+| ONNX export with a parity gate, CPU int8 | `callerid/export`, `callerid/serve/onnx_runner.py` | `python scripts/export_onnx.py` |
+| Snapdragon on-device profile through Qualcomm AI Hub | `scripts/aihub_profile.py` | `make aihub RUN=... SUBMIT=--submit` |
+| White-box waveform PGD at the operating threshold | `callerid/adversarial` | `make pgd RUN=...` |
+| ASVspoof 2021 LA: audio sent over real telephone channels (LA-C1–C7) | `callerid/data/protocols.py` | `bash scripts/fetch_data.sh la21` |
+| Fresh attack set from 2026 open-weight zero-shot TTS (corpus voices only) | `callerid/freshtts` | `make freshtts SYSTEM=f5tts_v1 VENV=f5` |
+| Hugging Face Space (CPU, upload a clip) and model card | `space/`, `MODEL_CARD.md` | `make publish-dry RUN=...` |
+| Preprint whose every number is generated from `results/results.csv` | `paper/`, `callerid/report/paper.py` | `make paper` |
+
+Every number in this README, the docs and the paper is written by `make report` from `results/results.csv`; values
+not yet measured read PENDING.
+
 ## Data
 
 Audio is never redistributed; this repository holds utterance lists, scores and metrics only.
@@ -34,7 +55,11 @@ Audio is never redistributed; this repository holds utterance lists, scores and 
 - **ASVspoof 5 Track 1** (headline): ODC-By 1.0; bona fide audio CC BY 4.0 (Multilingual LibriSpeech). Wang et al. 2024,
   doi:10.21437/ASVspoof.2024-1. [Zenodo 14498691](https://zenodo.org/records/14498691).
 
-`scripts/fetch_data.sh` downloads both, verifies MD5s, and extracts one archive at a time.
+- **ASVspoof 2021 LA eval** (real telephone channels, optional): ODC-By 1.0. Liu et al. 2023,
+  doi:10.1109/TASLP.2023.3285283. [Zenodo 4837263](https://zenodo.org/records/4837263); keys from asvspoof.org.
+
+`scripts/fetch_data.sh` downloads the first two (and 2021 LA with the `la21` target), verifies MD5s, and extracts
+one archive at a time.
 
 ## Licence
 
