@@ -6,7 +6,7 @@ RUN ?= r4_wavlm_asv5_tel
 SET ?= eval
 CALLS ?= 1 4 16
 
-.PHONY: build shell fetch-data data-check test sanity train score eval serve bench-serve report aug-demo env lint
+.PHONY: build shell fetch-data data-check test sanity train score eval pgd serve bench-serve report aug-demo env lint
 
 build:            ## container image callerid:dev
 	docker build -t callerid:dev -f docker/Dockerfile .
@@ -41,6 +41,9 @@ score:            ## make score RUN=... SET=dev|eval
 
 eval:             ## calibrate on dev, metrics + breakdowns + CIs on eval -> results/results.csv
 	$(DK) -- python -m callerid.evaluate --config configs/$(RUN).yaml
+
+pgd:              ## white-box waveform PGD at the dev 1% FAR threshold: make pgd RUN=r4_wavlm_asv5_tel
+	$(DK) -- python scripts/pgd_eval.py --config configs/$(RUN).yaml --ckpt best.pt --n 1000 --eps 0.001 0.003 0.01 --steps 10 --out results/raw/pgd_$(RUN).json
 
 serve:            ## WebSocket service on :8000 with the headline checkpoint
 	$(DK) -p -- python -m callerid.serve.app --checkpoint checkpoints/$(RUN)/best.pt --host 0.0.0.0 --port 8000
