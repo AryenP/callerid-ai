@@ -1,0 +1,12 @@
+# R4 with seed 1: same data, augmentation and schedule; for the seed spread of the R3/R4 comparison.
+run: r4_wavlm_asv5_tel_s1
+train: {dataset: asv5, extra: []}
+select: {dataset: asv5, split: dev, split_list: dev_sel}
+dev_set: {dataset: asv5, split: dev}
+eval_sets: [{dataset: asv5, split: eval}, {dataset: la19, split: eval}]
+aug:
+  telephony: {p: 0.6, bandpass_p: 0.5, codec_weights: {mulaw: 0.35, alaw: 0.25, g726: 0.2, gsm: 0.2},
+              loss_p: 0.5, loss_rate: [0.01, 0.10], burst: [1.0, 3.0], conceal_repeat_p: 0.7, persistent: true}
+  rawboost: {p: 0.5, algo: 5}
+  gain_db: 6.0
+seed: 1

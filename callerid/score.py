@@ -185,6 +185,7 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=None)
     ap.add_argument("--ckpt", default="best.pt")
     ap.add_argument("--crops", type=int, default=1, help="test-time crops averaged per utterance (>1 writes _mc<N>)")
+    ap.add_argument("--dataset", default=None, help="score only this dataset's sets, e.g. la19")
     args = ap.parse_args()
     if args.crops < 1:
         ap.error("--crops must be at least 1")
@@ -198,6 +199,8 @@ def main() -> None:
     if args.set in ("eval", "all"):
         sets += cfg.get("eval_sets", [])
     model = load_model(cfg, device, args.ckpt)
+    if args.dataset:
+        sets = [s for s in sets if s["dataset"] == args.dataset]
     for s in sets:
         score_split(
             model, cfg, s["dataset"], s["split"], n_samples, args.subset, args.batch, workers, device, args.crops

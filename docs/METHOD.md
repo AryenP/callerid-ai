@@ -32,6 +32,20 @@ back into any choice. Per-epoch selection uses `dev_sel`, a fixed stratified 20,
 (seed 0, stratified by attack × key, list in `data/splits/dev_sel.txt`); the full dev set is used once per run for
 calibration and thresholds.
 
+### Follow-up runs, fixed before any ASVspoof 5 eval score exists (2026-12-17)
+
+Written down while R5 was training and the ASVspoof 5 eval audio was still downloading, so none of these choices
+can have been informed by eval results.
+
+- **Headline checkpoint:** among R4, R5 and R4d, the lowest full-dev minDCF (ties: lower full-dev EER). R3 is the
+  no-augmentation control and is not eligible: dev is studio-channel audio, so dev cannot reward channel robustness.
+- **R4d** (`configs/r4d_wavlm_asv5la19_tel.yaml`): R4 plus 2019 LA train at a fixed 0.8/0.2 share of every epoch,
+  each corpus balanced on its own. One run, seed 0, no tuning of the share.
+- **Seed spread:** R4 repeated with seeds 1 and 2 (`configs/r4_wavlm_asv5_tel_s{1,2}.yaml`). The R3 vs R4 phone-group
+  comparison is reported with the paired bootstrap CI of the seed-0 pair *and* the range over R4's three seeds.
+- **Test-time multi-crop** (`--crops 3`) is applied to the headline only, and reported as a separate row, never
+  substituted for the single-window numbers the service actually produces.
+
 ## Cropping conventions
 
 - Training: a random 4.0 s crop (64,000 samples at 16 kHz); shorter files are repeat-padded (AASIST convention).
