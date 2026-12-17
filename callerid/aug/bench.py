@@ -84,13 +84,13 @@ def components(bank16: list[np.ndarray], seed: int) -> list[tuple[str, Callable[
             ("GSM round trip, one-shot ffmpeg", lambda i: ffmpeg_codecs.gsm_roundtrip(pick(bank8_i16, i))),
             ("GSM round trip, persistent ffmpeg", lambda i: gsm_persistent(pick(bank8_i16, i))),
         ]
+    phone_only = TelephonyAugment({**DEFAULT_AUG["telephony"], "p": 1.0})
     items += [
         ("packet loss 5% / burst 2, repeat (8 kHz)", loss),
         ("RawBoost algo 5 (16 kHz)", lambda i: rawboost(pick(bank16, i), rngs[i % N_SIGNALS])),
         ("full chain, default aug config", lambda i: chain(pick(bank16, i), rngs[i % N_SIGNALS])),
         ("full chain, persistent ffmpeg", lambda i: chain_persistent(pick(bank16, i), rngs[i % N_SIGNALS])),
-        ("phone channel only, p=1 (default codec mix)",
-         lambda i, a=TelephonyAugment({**DEFAULT_AUG["telephony"], "p": 1.0}): a(pick(bank16, i), rngs[i % N_SIGNALS])),
+        ("phone channel only, p=1 (default codec mix)", lambda i: phone_only(pick(bank16, i), rngs[i % N_SIGNALS])),
     ]
     return items
 

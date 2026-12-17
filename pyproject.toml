@@ -10,6 +10,7 @@ requires-python = ">=3.12"
 testpaths = ["tests"]
 markers = ["slow: needs a model download or a dataset"]
 addopts = "-m 'not slow'"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 line-length = 120

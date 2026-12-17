@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from callerid.aug import ffmpeg_codecs, rawboost, telephony
+from callerid.aug import ffmpeg_codecs, rawboost
 from callerid.aug.ffmpeg_codecs import CodecError, PersistentCodec, g726_roundtrip, gsm_roundtrip
 from callerid.aug.rawboost import RawBoostAugment
 from callerid.aug.telephony import DEFAULT_AUG, Compose, RandomGain, TelephonyAugment, build_augment

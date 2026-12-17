@@ -61,7 +61,7 @@ def normWav(x, always):
 
 def genNotchCoeffs(nBands, minF, maxF, minBW, maxBW, minCoeff, maxCoeff, minG, maxG, fs, rng):
     b = 1
-    for i in range(0, nBands):
+    for _ in range(nBands):
         fc = randRange(minF, maxF, 0, rng)
         bw = randRange(minBW, maxBW, 0, rng)
         c = randRange(minCoeff, maxCoeff, 1, rng)
@@ -92,7 +92,8 @@ def filterFIR(x, b):
 
 # Linear and non-linear convolutive noise
 def LnL_convolutive_noise(
-    x, N_f, nBands, minF, maxF, minBW, maxBW, minCoeff, maxCoeff, minG, maxG, minBiasLinNonLin, maxBiasLinNonLin, fs, rng
+    x, N_f, nBands, minF, maxF, minBW, maxBW, minCoeff, maxCoeff, minG, maxG,
+    minBiasLinNonLin, maxBiasLinNonLin, fs, rng,
 ):
     y = np.zeros(x.shape[0])
     for i in range(0, N_f):

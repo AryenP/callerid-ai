@@ -50,7 +50,7 @@ def gilbert_elliott_mask(n_frames: int, loss_rate: float, mean_burst: float, rng
         ends = pos + np.cumsum(runs)
         starts = ends - runs
         lost = np.arange(2 * n_runs) % 2 == (0 if state_bad else 1)
-        for s, e in zip(starts[lost], ends[lost]):
+        for s, e in zip(starts[lost], ends[lost], strict=True):
             if s >= n_frames:
                 break
             mask[s:e] = True
