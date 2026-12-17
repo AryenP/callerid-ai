@@ -23,9 +23,9 @@ def test_time_to_detection_counts_from_the_onset_only():
     results = [
         _result(4000, alert=True),  # before the onset: a false alarm, not a detection
         _result(5000),
-        _result(6000, decision="synthetic"),
-        _result(7000, alert=True, decision="synthetic"),
-        _result(8000, alert=True, decision="synthetic"),
+        _result(6000, decision="likely_synthetic"),
+        _result(7000, alert=True, decision="likely_synthetic"),
+        _result(8000, alert=True, decision="likely_synthetic"),
     ]
     d = time_to_detection(results, onset_ms=4500)
     assert d == {"first_alert_ms": 2500.0, "first_synthetic_ms": 1500.0, "false_alerts_before_onset": 1}
@@ -41,8 +41,8 @@ def test_detection_summary_aggregates_calls():
             self.results = results
 
     calls = [
-        Call([_result(31000, alert=True, decision="synthetic")]),
-        Call([_result(33000, alert=True, decision="synthetic")]),
+        Call([_result(31000, alert=True, decision="likely_synthetic")]),
+        Call([_result(33000, alert=True, decision="likely_synthetic")]),
         Call([_result(31000)]),
     ]
     s = detection_summary(calls, spoof_at_s=30.0)

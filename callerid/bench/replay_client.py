@@ -12,7 +12,7 @@ Windows ending inside the first ``--warmup`` seconds are discarded from the stat
 
 With ``--spoof-dir`` each call is bona fide audio until ``--spoof-at`` seconds and spoof audio after it, and the
 summary adds time to detection: the audio time from the spoof onset to the end of the first window whose
-``alert`` is true (and to the first ``synthetic`` decision). That is the number a caller-protection product
+``alert`` is true (and to the first ``likely_synthetic`` decision). That is the number a caller-protection product
 feels, since it includes filling the 4 s window and the two-consecutive-window alert rule.
 """
 from __future__ import annotations
@@ -142,7 +142,7 @@ def time_to_detection(results: list[dict], onset_ms: float) -> dict:
     """
     after = sorted((r for r in results if r["window_end_ms"] > onset_ms), key=lambda r: r["window_end_ms"])
     first_alert = next((r["window_end_ms"] for r in after if r["alert"]), None)
-    first_syn = next((r["window_end_ms"] for r in after if r["decision"] == "synthetic"), None)
+    first_syn = next((r["window_end_ms"] for r in after if r["decision"] == "likely_synthetic"), None)
     return {
         "first_alert_ms": None if first_alert is None else round(first_alert - onset_ms, 1),
         "first_synthetic_ms": None if first_syn is None else round(first_syn - onset_ms, 1),
