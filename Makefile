@@ -6,7 +6,7 @@ RUN ?= r4_wavlm_asv5_tel
 SET ?= eval
 CALLS ?= 1 4 16
 
-.PHONY: build shell fetch-data data-check test sanity train score score-mc eval eval-mc pgd ttd serve bench-serve report paper aug-demo env lint
+.PHONY: build shell fetch-data data-check test sanity train score score-mc eval eval-mc pgd ttd serve bench-serve publish-dry report paper aug-demo env lint
 
 build:            ## container image callerid:dev
 	docker build -t callerid:dev -f docker/Dockerfile .
@@ -63,6 +63,9 @@ bench-serve:      ## L1 offline + L2/L3 replay at $(CALLS) concurrent calls (ser
 
 aug-demo:         ## 6 bona fide 2019 LA clips through the phone channel + spectrogram grid
 	$(DK) -- python scripts/aug_demo.py
+
+publish-dry:      ## list what scripts/publish_hf.py would upload for RUN (model repo + Space); uploads need --push
+	$(DK) -- python scripts/publish_hf.py --run $(RUN)
 
 report:           ## tables and plots from results/results.csv, README tables refreshed
 	$(DK) -- python -m callerid.report.tables

@@ -38,5 +38,6 @@ Audio is never redistributed; this repository holds utterance lists, scores and 
 
 ## Licence
 
-Code: Apache-2.0 (see LICENSE and NOTICE). Fine-tuned WavLM checkpoints inherit CC BY-SA 3.0 from the WavLM weights and
-are released separately.
+Code: Apache-2.0 (see LICENSE and NOTICE). Fine-tuned WavLM checkpoints inherit CC BY-SA 3.0 (the licence the
+`microsoft/wavlm-base` card links to) and are released separately with MODEL_CARD.md. The CPU demo in `space/` is
+published with `scripts/publish_hf.py`, which is a dry run unless given `--push`.
