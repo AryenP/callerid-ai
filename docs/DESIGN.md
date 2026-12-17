@@ -110,7 +110,9 @@ class ModelRunner(Protocol):
     calibration: tuple[float, float]; thresholds: dict             # {"synthetic": float, "uncertain": float} on calibrated p
 class DummyRunner(ModelRunner)      # deterministic, CPU, for tests and the bench harness without a checkpoint
 class TorchRunner(ModelRunner)      # loads a checkpoint via callerid.models.ssl_cm, bf16 autocast, inference_mode, warm-up
-class OnnxRunner(ModelRunner)       # onnx_runner.py: onnxruntime CPU over a callerid.export file (fp32 or int8) and its sidecar
+class OnnxRunner(ModelRunner)       # onnx_runner.py: onnxruntime CPU over a callerid.export file (fp32 or int8) and its sidecar; no torch import
+class TrtRunner(ModelRunner)        # trt_runner.py: TensorRT FP16 (ModelOpt AutoCast + strongly typed engine), cached per ONNX sha/TRT/GPU; "<run>@<sha8>+trt-fp16"
+# sidecar.py: torch-free <model>.onnx.json read/write; calibration_for(meta, variant) picks calibration_<variant> by file suffix
 # stream.py: per-stream ring buffer, 4.0 s window / 1.0 s hop, silence floor, mu-law LUT decode, 8k->16k resample_poly
 # twilio.py: parse Twilio Media Streams JSON (connected/start/media/stop; sequenceNumber is a string; frame size not assumed); score only track "inbound"
 # app.py: FastAPI; /ws/twilio, /ws/pcm (binary s16le 16 kHz), /healthz; one asyncio.Queue, one inference task, micro-batch <= 16, drop-oldest per stream
@@ -124,6 +126,9 @@ class OnnxRunner(ModelRunner)       # onnx_runner.py: onnxruntime CPU over a cal
 # bench/replay_client.py: replays audio as Twilio media messages, 20 ms frames on an absolute schedule (loop.time()), N concurrent calls, logs L3 per window
 # bench/latency_offline.py: L1 with CUDA events (200 warm-up, 2000 timed, 3 fresh processes), p50/p95/p99
 # bench/gpu_state.py: NVML clocks/temp/power snapshot (as in EdgeBench)
+# bench/ttd_batch.py: 200 spliced (bona fide -> unseen attack) + 200 bona fide calls through G.711 and the service's own
+#   InferenceService in-process; seconds of spoofed speech to the alert, never-detected fraction, false-alert rate, bootstrap CIs
+# GET /dashboard -> static/dashboard.html (live monitor on /ws/results); GET /dashboard/config -> thresholds + alert rule
 ```
 
 ## `callerid.export` (ONNX)
@@ -142,8 +147,26 @@ class OnnxRunner(ModelRunner)   # onnxruntime CPU; name "<run>@<sha8>+onnx" or "
 - Exporter: the TorchScript exporter by default, which keeps opset 17; `dynamo=True` tries the torch.export-based one (writes opset 18) and falls back to TorchScript when it raises. `onnxscript` is needed for the dynamo path and is not in the `export` extra.
 - Sidecar `<path>.onnx.json`, written by every export and copied by `quantize_int8`: `run, front_end, window_samples, opset, exporter, git_sha, calibration [a, b], thresholds {synthetic, uncertain}, int8`. Calibration and thresholds come from the checkpoint by the same lookup TorchRunner uses (`model_runner.load_calibration`), so an ONNX file is served without its checkpoint.
 - Parity gate (fp32 export vs torch, raw scores): |diff| < 0.05 on every utterance and EER equal to 2 dp when labels are given. int8 is reported, not gated.
-- CLI: `python scripts/export_onnx.py --checkpoint checkpoints/<run>/best.pt --out export/<run>.onnx [--int8] [--parity 64]` prints the parity JSON and exits 1 if fp32 parity fails. Serve: `python -m callerid.serve.app --onnx export/<run>.int8.onnx [--threads 4]` (mutually exclusive with `--checkpoint` / `--dummy`).
+- int8: dynamic quantisation fails the per-utterance gate, so the sidecar may carry `calibration_int8`/`thresholds_int8`, fitted on dev scores of the int8 graph by `python -m callerid.serve.onnx_runner <run>.int8.onnx --dev asv5:dev`. Its activation scales are per input tensor, so a window's int8 score depends on its batch: OnnxRunner runs int8 one window per call, which keeps callers independent.
+- CLI: `python scripts/export_onnx.py --checkpoint checkpoints/<run>/best.pt --out export/<run>.onnx [--int8] [--parity 64]` prints the parity JSON and exits 1 if fp32 parity fails. Serve: `python -m callerid.serve.app --onnx export/<run>.int8.onnx [--threads 4]` or `--trt export/<run>.onnx` (mutually exclusive with `--checkpoint` / `--dummy`).
+- TensorRT: `python scripts/build_trt.py --onnx export/<run>.onnx --checkpoint ... --parity 800 --parity-data la19:eval` builds the FP16 engine and runs the same gate against torch fp32.
+- On device: `python scripts/aihub_profile.py --checkpoint ... [--frontend-only] [--submit]` compiles and profiles on Qualcomm AI Hub (dry run without `--submit`); rows land in results.csv with scope `L1-device`.
 - Install: `pip install -e ".[export]"` (`onnx`, `onnxruntime`).
+
+## Evaluation extras
+```python
+# callerid/adversarial/pgd.py
+def pgd_attack(model, wave, eps, steps=10, alpha=None, target="bonafide", generator=None) -> Tensor   # L-inf on the waveform, eval mode, frozen weights
+def pgd_augment(model, wave, labels, eps, steps) -> Tensor        # spoof rows only, for adversarial fine-tuning
+# scripts/pgd_eval.py -> results/raw/pgd_<run>.json: clean vs adversarial spoof miss at the dev 1% FAR threshold, per eps
+# callerid/freshtts: build_set.py (one zero-shot TTS system per venv; references only from corpus bona fide; 16 kHz + G.711 copy),
+#   protocol.py (load_protocol("freshtts", "eval") via callerid.data.protocols)
+# callerid/score.py --crops N: N evenly spaced 4 s crops averaged -> *_mc<N> score files; callerid/evaluate.py --crops N reads them
+# callerid/report/paper.py: paper/generated/macros.tex + table_*.tex from results.csv; --check validates main.tex statically
+# callerid/report/layers.py: softmaxed SSL layer weights per checkpoint -> results/raw/layer_weights_<run>.json + plot
+```
+- Datasets: `la19`, `asv5`, `la21` (ASVspoof 2021 LA eval; `codec` = transmission condition LA-C1..C7, `codec_q` = site) and `freshtts`.
+  `breakdown.CODEC_GROUPS` names the pooled groups per dataset (asv5: C08-C11; la21: codec types seen in augmentation vs unseen).
 
 ## `results/results.csv`
 Single source of truth; `callerid/report/results.py` has `append_rows(path, rows: list[dict])` and the exact column list:
@@ -155,7 +178,9 @@ Tables and plots are generated from it. Nobody types a number into a Markdown fi
 run: r4_wavlm_asv5_tel
 front_end: microsoft/wavlm-base
 layer_weighting: true
-train: {dataset: asv5, extra: []}          # extra: [la19] adds 2019 LA train
+train: {dataset: asv5, extra: []}          # extra: [la19] adds 2019 LA train (unweighted union)
+# or: train_sets: [{dataset: asv5, split: train, weight: 0.8}, {dataset: la19, split: train, weight: 0.2}]
+#     weighted: each corpus gets its share of n_per_epoch, balanced bona fide/spoof within the corpus (callerid/data/mix.py)
 select: {dataset: asv5, split_list: dev_sel}
 aug: {...}                                 # see callerid.aug; null for R3
 optim: {lr_ssl: 1.0e-5, lr_backend: 1.0e-4, weight_decay: 1.0e-4, warmup_steps: 1000, batch_size: 24, grad_accum: 1,
