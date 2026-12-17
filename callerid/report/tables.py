@@ -1,0 +1,227 @@
+"""Render the README and docs tables from results/results.csv. Nothing here is typed by hand."""
+
+from __future__ import annotations
+
+import argparse
+import re
+from functools import partial
+from pathlib import Path
+
+import pandas as pd
+
+from callerid.report.results import read_results
+
+ROOT = Path(__file__).resolve().parents[2]
+CODECS = {
+    "C00": "none 16k",
+    "C01": "Opus 16k",
+    "C02": "AMR-WB 16k",
+    "C03": "Speex 16k",
+    "C04": "Encodec 16k",
+    "C05": "MP3 16k",
+    "C06": "M4A 16k",
+    "C07": "MP3+Encodec 16k",
+    "C08": "Opus-NB 8k",
+    "C09": "AMR-NB 8k",
+    "C10": "Speex-NB 8k",
+    "C11": "PSTN 8k",
+}
+PHONE_LABEL = "C08-C11"
+MALAFIDE = {"A18", "A20", "A23"}
+MALACOPULA = {"A27", "A30", "A31", "A32"}
+PUBLISHED_ASV5 = [
+    ("Official baseline B02, AASIST", "closed (published)", 0.7106, 29.12, "0.9298", "4.0014"),
+    ("Official baseline B01, RawNet2", "closed (published)", 0.8266, 36.04, "0.9922", "4.0935"),
+    ("Best closed submission", "closed (published)", 0.2436, 8.61, "—", "—"),
+    ("Best open submission (fused)", "open (published)", 0.0750, 2.59, "—", "—"),
+]
+RUN_LABELS = {
+    "r0_aasist_orig": "R0 AASIST (released weights)",
+    "r1_wavlm_la19": "R1 WavLM-base + AASIST",
+    "r2_w2v2_la19": "R2 wav2vec2-base + AASIST",
+    "r3_wavlm_asv5_clean": "R3 WavLM-base + AASIST, no aug",
+    "r4_wavlm_asv5_tel": "R4 + telephony aug + RawBoost",
+    "r5_wavlm_asv5_tel_norb": "R5 telephony aug, no RawBoost",
+}
+
+
+def latest(df: pd.DataFrame) -> pd.DataFrame:
+    """Keep the newest row per (run, eval_set, subset, condition, attack, metric, scope, concurrency)."""
+    keys = ["run", "eval_set", "subset", "condition", "attack", "metric", "scope", "concurrency"]
+    return df.sort_values("timestamp").drop_duplicates(keys, keep="last")
+
+
+def cell(
+    df: pd.DataFrame,
+    run: str,
+    eval_set: str,
+    condition: str,
+    metric: str,
+    pct: bool,
+    ci: bool = True,
+    attack: str = "",
+) -> str:
+    r = df[
+        (df.run == run)
+        & (df.eval_set == eval_set)
+        & (df.condition == condition)
+        & (df.metric == metric)
+        & (df.attack.fillna("") == attack)
+    ]
+    if r.empty:
+        return "—"
+    v = float(r.value.iloc[0])
+    lo, hi = r.ci_low.iloc[0], r.ci_high.iloc[0]
+    f = (lambda x: f"{100 * x:.2f}") if pct else (lambda x: f"{x:.4f}")
+    s = f(v)
+    if ci and pd.notna(lo) and str(lo) != "" and pd.notna(hi) and str(hi) != "":
+        s += f" ({f(float(lo))}–{f(float(hi))})"
+    return s
+
+
+def table1(df: pd.DataFrame) -> str:
+    rows = ["| Run | EER % (95% CI) | minDCF | Published reference |", "|---|---|---|---|"]
+    refs = {
+        "r0_aasist_orig": "0.83% EER (AASIST paper)",
+        "r1_wavlm_la19": "WavLM-base + ECAPA 0.80% (Kulkarni 2024)",
+        "r2_w2v2_la19": "—",
+    }
+    for run in ("r0_aasist_orig", "r1_wavlm_la19", "r2_w2v2_la19"):
+        if run in set(df.run):
+            rows.append(
+                f"| {RUN_LABELS[run]} | {cell(df, run, 'la19_eval', 'overall', 'eer', True)} | "
+                f"{cell(df, run, 'la19_eval', 'overall', 'min_dcf', False)} | {refs[run]} |"
+            )
+    return "\n".join(rows)
+
+
+def table2(df: pd.DataFrame) -> str:
+    rows = [
+        "| System | Condition | minDCF | EER % | actDCF (raw → calibrated) | Cllr "
+        "| Spoof miss @ dev 1% bona fide FAR |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for name, cond, dcf, e, act, cllr in PUBLISHED_ASV5:
+        rows.append(f"| {name} | {cond} | {dcf:.4f} | {e:.2f} | {act} | {cllr} | — |")
+    for run in ("r3_wavlm_asv5_clean", "r4_wavlm_asv5_tel", "r5_wavlm_asv5_tel_norb"):
+        if not ((df.run == run) & (df.eval_set == "asv5_eval")).any():
+            continue
+        c = partial(cell, df, run, "asv5_eval", "overall")
+        rows.append(
+            f"| **{RUN_LABELS[run]}** | open (ours) | {c('min_dcf', False)} | {c('eer', True)} | "
+            f"{c('act_dcf_raw', False, False)} → {c('act_dcf_cal', False, False)} | {c('cllr_cal', False, False)} | "
+            f"{c('spoof_miss_at_dev_thr', True, False)} |"
+        )
+    n = df[(df.eval_set == "asv5_eval") & (df.condition == "overall") & (df.metric == "eer")]
+    note = ""
+    if not n.empty:
+        note = (
+            f"\n\nOurs: {int(n.n_bona.iloc[0]):,} bona fide / {int(n.n_spoof.iloc[0]):,} spoof eval trials. "
+            "Published rows from the ASVspoof 5 paper; the baselines are closed-condition and are not the comparison."
+        )
+    return "\n".join(rows) + note
+
+
+def table3(df: pd.DataFrame, phone_only: bool = False) -> str:
+    runs = [
+        r
+        for r in ("r3_wavlm_asv5_clean", "r4_wavlm_asv5_tel", "r5_wavlm_asv5_tel_norb")
+        if ((df.run == r) & (df.eval_set == "asv5_eval")).any()
+    ]
+    if not runs:
+        return "—"
+    head = "| Codec | " + " | ".join(f"{RUN_LABELS[r]} EER % / minDCF" for r in runs) + " |"
+    rows = [head, "|" + "---|" * (len(runs) + 1)]
+    conds = [PHONE_LABEL] if phone_only else [*CODECS.keys(), PHONE_LABEL]
+    for c in conds:
+        label = "**Phone group C08–C11 pooled**" if c == PHONE_LABEL else f"{c} {CODECS[c]}"
+        cells = [
+            f"{cell(df, r, 'asv5_eval', c, 'eer', True)} / {cell(df, r, 'asv5_eval', c, 'min_dcf', False, ci=False)}"
+            for r in runs
+        ]
+        rows.append(f"| {label} | " + " | ".join(cells) + " |")
+    return "\n".join(rows)
+
+
+def table4(df: pd.DataFrame, run: str = "r4_wavlm_asv5_tel") -> str:
+    sub = df[(df.run == run) & (df.eval_set == "asv5_eval") & (df.attack.fillna("") != "")]
+    if sub.empty:
+        return "—"
+    rows = ["| Attack | Type | EER % | minDCF |", "|---|---|---|---|"]
+    for a in sorted(sub.attack.unique()):
+        kind = (
+            "Malafide (adversarial vs AASIST)"
+            if a in MALAFIDE
+            else "Malacopula (adversarial vs ASV)"
+            if a in MALACOPULA
+            else "TTS / VC"
+        )
+        rows.append(
+            f"| {a} | {kind} | {cell(df, run, 'asv5_eval', 'pooled', 'eer', True, ci=False, attack=a)} | "
+            f"{cell(df, run, 'asv5_eval', 'pooled', 'min_dcf', False, ci=False, attack=a)} |"
+        )
+    return "\n".join(rows)
+
+
+def _lat(s: pd.DataFrame, scope: str) -> str:
+    r = s[(s.scope == scope) & (s.metric == "latency")]
+    return "—" if r.empty else f"{float(r.p50_ms.iloc[0]):.1f} / {float(r.p95_ms.iloc[0]):.1f}"
+
+
+def _val(s: pd.DataFrame, metric: str) -> str:
+    r = s[s.metric == metric]
+    return "—" if r.empty else f"{float(r.value.iloc[0]):.0f}"
+
+
+def table5(df: pd.DataFrame) -> str:
+    sub = df[df.scope.fillna("") != ""]
+    if sub.empty:
+        return "—"
+    rows = [
+        "| Concurrent calls | L1 inference p50 / p95 ms | L2 server p50 / p95 ms | L3 end-to-end p50 / p95 ms "
+        "| Windows dropped | GPU util % | Peak GPU MB |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for conc in sorted(sub.concurrency.dropna().unique(), key=lambda x: float(x)):
+        s = sub[sub.concurrency == conc]
+        rows.append(
+            f"| {int(float(conc))} | {_lat(s, 'L1')} | {_lat(s, 'L2')} | {_lat(s, 'L3')} | "
+            f"{_val(s, 'windows_dropped')} | {_val(s, 'gpu_util')} | {_val(s, 'gpu_mem_peak_mb')} |"
+        )
+    return "\n".join(rows)
+
+
+def replace_block(text: str, name: str, body: str) -> str:
+    pat = re.compile(rf"(<!-- BEGIN:{name} -->\n).*?(<!-- END:{name} -->)", re.S)
+    if not pat.search(text):
+        return text
+    return pat.sub(lambda m: m.group(1) + body + "\n" + m.group(2), text)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--results", default=str(ROOT / "results" / "results.csv"))
+    ap.add_argument("--readme", default=str(ROOT / "README.md"))
+    args = ap.parse_args()
+    df = latest(read_results(Path(args.results)))
+    out = ROOT / "results" / "tables"
+    out.mkdir(parents=True, exist_ok=True)
+    tables = {
+        "table1_la19": table1(df),
+        "table2_asv5": table2(df),
+        "table3_codecs": table3(df),
+        "table4_attacks": table4(df),
+        "table5_service": table5(df),
+    }
+    for name, body in tables.items():
+        (out / f"{name}.md").write_text(body + "\n")
+    readme = Path(args.readme)
+    text = readme.read_text()
+    text = replace_block(text, "table2", tables["table2_asv5"])
+    text = replace_block(text, "table3_phone", table3(df, phone_only=True))
+    readme.write_text(text)
+    print("\n\n".join(f"## {k}\n{v}" for k, v in tables.items()))
+
+
+if __name__ == "__main__":
+    main()

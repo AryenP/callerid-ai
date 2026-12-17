@@ -1,0 +1,213 @@
+{
+  "root": "/home/aryenp/data/asvspoof",
+  "generated_at": "2026-12-17T07:47:12+00:00",
+  "datasets": {
+    "la19": {
+      "train": {
+        "status": "ok",
+        "protocol": "/home/aryenp/data/asvspoof/2019/LA/ASVspoof2019_LA_cm_protocols/ASVspoof2019.LA.cm.train.trn.txt",
+        "audio_dir": "/home/aryenp/data/asvspoof/2019/LA/ASVspoof2019_LA_train/flac",
+        "audio_dir_exists": true,
+        "n": 25380,
+        "by_key": {
+          "bonafide": 2580,
+          "spoof": 22800
+        },
+        "by_attack": {
+          "-": 2580,
+          "A01": 3800,
+          "A02": 3800,
+          "A03": 3800,
+          "A04": 3800,
+          "A05": 3800,
+          "A06": 3800
+        },
+        "by_codec": {
+          "C00": 25380
+        },
+        "by_gender": {
+          "-": 25380
+        },
+        "files_checked": 200,
+        "files_found": 200
+      },
+      "dev": {
+        "status": "ok",
+        "protocol": "/home/aryenp/data/asvspoof/2019/LA/ASVspoof2019_LA_cm_protocols/ASVspoof2019.LA.cm.dev.trl.txt",
+        "audio_dir": "/home/aryenp/data/asvspoof/2019/LA/ASVspoof2019_LA_dev/flac",
+        "audio_dir_exists": true,
+        "n": 24844,
+        "by_key": {
+          "bonafide": 2548,
+          "spoof": 22296
+        },
+        "by_attack": {
+          "-": 2548,
+          "A01": 3716,
+          "A02": 3716,
+          "A03": 3716,
+          "A04": 3716,
+          "A05": 3716,
+          "A06": 3716
+        },
+        "by_codec": {
+          "C00": 24844
+        },
+        "by_gender": {
+          "-": 24844
+        },
+        "files_checked": 200,
+        "files_found": 200
+      },
+      "eval": {
+        "status": "ok",
+        "protocol": "/home/aryenp/data/asvspoof/2019/LA/ASVspoof2019_LA_cm_protocols/ASVspoof2019.LA.cm.eval.trl.txt",
+        "audio_dir": "/home/aryenp/data/asvspoof/2019/LA/ASVspoof2019_LA_eval/flac",
+        "audio_dir_exists": true,
+        "n": 71237,
+        "by_key": {
+          "bonafide": 7355,
+          "spoof": 63882
+        },
+        "by_attack": {
+          "-": 7355,
+          "A07": 4914,
+          "A08": 4914,
+          "A09": 4914,
+          "A10": 4914,
+          "A11": 4914,
+          "A12": 4914,
+          "A13": 4914,
+          "A14": 4914,
+          "A15": 4914,
+          "A16": 4914,
+          "A17": 4914,
+          "A18": 4914,
+          "A19": 4914
+        },
+        "by_codec": {
+          "C00": 71237
+        },
+        "by_gender": {
+          "-": 71237
+        },
+        "files_checked": 200,
+        "files_found": 200
+      }
+    },
+    "asv5": {
+      "train": {
+        "status": "ok",
+        "protocol": "/home/aryenp/data/asvspoof/5/ASVspoof5.train.tsv",
+        "audio_dir": "/home/aryenp/data/asvspoof/5/flac_T",
+        "audio_dir_exists": true,
+        "n": 182357,
+        "by_key": {
+          "bonafide": 18797,
+          "spoof": 163560
+        },
+        "by_attack": {
+          "-": 18797,
+          "A01": 20445,
+          "A02": 20445,
+          "A03": 20445,
+          "A04": 20445,
+          "A05": 20445,
+          "A06": 20445,
+          "A07": 20445,
+          "A08": 20445
+        },
+        "by_codec": {
+          "C00": 182357
+        },
+        "by_gender": {
+          "F": 90121,
+          "M": 92236
+        },
+        "files_checked": 200,
+        "files_found": 108
+      },
+      "dev": {
+        "status": "ok",
+        "protocol": "/home/aryenp/data/asvspoof/5/ASVspoof5.dev.track_1.tsv",
+        "audio_dir": "/home/aryenp/data/asvspoof/5/flac_D",
+        "audio_dir_exists": false,
+        "n": 140950,
+        "by_key": {
+          "bonafide": 31334,
+          "spoof": 109616
+        },
+        "by_attack": {
+          "-": 31334,
+          "A09": 13702,
+          "A10": 13702,
+          "A11": 13702,
+          "A12": 13702,
+          "A13": 13702,
+          "A14": 13702,
+          "A15": 13702,
+          "A16": 13702
+        },
+        "by_codec": {
+          "C00": 140950
+        },
+        "by_gender": {
+          "F": 69087,
+          "M": 71863
+        },
+        "files_checked": 200,
+        "files_found": 0
+      },
+      "eval": {
+        "status": "ok",
+        "protocol": "/home/aryenp/data/asvspoof/5/ASVspoof5.eval.track_1.tsv",
+        "audio_dir": "/home/aryenp/data/asvspoof/5/flac_E_eval",
+        "audio_dir_exists": false,
+        "n": 680774,
+        "by_key": {
+          "bonafide": 138688,
+          "spoof": 542086
+        },
+        "by_attack": {
+          "-": 138688,
+          "A17": 34414,
+          "A18": 34368,
+          "A19": 30860,
+          "A20": 31444,
+          "A21": 34360,
+          "A22": 34380,
+          "A23": 34392,
+          "A24": 34338,
+          "A25": 34386,
+          "A26": 34386,
+          "A27": 34184,
+          "A28": 34414,
+          "A29": 34408,
+          "A30": 34106,
+          "A31": 33956,
+          "A32": 33690
+        },
+        "by_codec": {
+          "C00": 171602,
+          "C01": 47253,
+          "C02": 47426,
+          "C03": 47987,
+          "C04": 47699,
+          "C05": 47541,
+          "C06": 41554,
+          "C07": 47348,
+          "C08": 46678,
+          "C09": 41599,
+          "C10": 47477,
+          "C11": 46610
+        },
+        "by_gender": {
+          "F": 358278,
+          "M": 322496
+        },
+        "files_checked": 200,
+        "files_found": 0
+      }
+    }
+  }
+}

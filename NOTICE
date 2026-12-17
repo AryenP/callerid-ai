@@ -1,0 +1,24 @@
+CallerID-AI
+Copyright 2026 Aryen Palkar
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This repository includes or derives from third-party work:
+
+- AASIST (https://github.com/clovaai/aasist), Copyright (c) 2021-present NAVER Corp., MIT License.
+  callerid/models/aasist_orig.py is a port of models/AASIST.py; the released weights are used only for the
+  pipeline sanity check and are not redistributed here.
+- SSL_Anti-spoofing (https://github.com/TakHemlata/SSL_Anti-spoofing), Copyright (c) 2022 Hemlata Tak, MIT License.
+  callerid/models/aasist_backend.py is a port of the AASIST back end in model.py, without the fairseq front end.
+- RawBoost (https://github.com/TakHemlata/RawBoost-antispoofing), Copyright (c) 2021 Hemlata Tak, MIT License.
+  callerid/aug/rawboost.py vendors RawBoost.py.
+- WavLM weights (microsoft/wavlm-base) are licensed CC BY-SA 3.0 by Microsoft (UniSpeech licence). They are
+  downloaded at run time and not redistributed in this repository. Fine-tuned checkpoints derived from them are
+  released separately under CC BY-SA 3.0.
+- wav2vec 2.0 weights (facebook/wav2vec2-base) are Apache-2.0.
+
+Datasets (not redistributed; utterance lists and scores only):
+- ASVspoof 2019 LA, (c) 2019 The Centre for Speech Technology Research, University of Edinburgh, ODC-By 1.0.
+  Yamagishi et al., doi:10.7488/ds/2555.
+- ASVspoof 5, ODC-By 1.0 (bona fide audio CC BY 4.0, from Multilingual LibriSpeech).
+  Wang et al. 2024, doi:10.21437/ASVspoof.2024-1. https://zenodo.org/records/14498691

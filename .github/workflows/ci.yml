@@ -1,0 +1,14 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  cpu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libavcodec-extra libsndfile1
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install numpy scipy soundfile pandas pyyaml pytest pytest-asyncio fastapi "uvicorn[standard]" websockets httpx scikit-learn matplotlib transformers safetensors ruff
+      - run: ruff check callerid tests scripts
+      - run: python -m pytest -q

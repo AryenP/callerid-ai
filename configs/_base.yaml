@@ -1,0 +1,24 @@
+# Shared defaults; run configs override keys. Loaded by callerid.config.load_config.
+front_end: microsoft/wavlm-base
+layer_weighting: true
+freeze_feature_encoder: true
+gradient_checkpointing: false
+autocast_backend: false
+crop_samples: 64000
+score_samples: 64600
+optim:
+  lr_ssl: 1.0e-5
+  lr_backend: 1.0e-4
+  weight_decay: 1.0e-4
+  warmup_steps: 1000
+  batch_size: 24
+  grad_accum: 1
+  grad_clip: 1.0
+  epochs: 8
+  n_per_epoch: 40000
+  balanced: true
+  patience: 3
+loader:
+  num_workers: 10
+  prefetch_factor: 4
+seed: 0

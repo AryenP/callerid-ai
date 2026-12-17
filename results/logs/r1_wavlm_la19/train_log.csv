@@ -1,0 +1,1 @@
+epoch,step,train_loss,dev_eer,dev_mindcf,samples_per_s,epoch_wall_s,gpu_mem_peak_mb,lr_ssl,lr_backend,nan_steps

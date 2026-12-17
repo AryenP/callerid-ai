@@ -1,0 +1,105 @@
+# Method
+
+What was measured, how, and the rules that keep the numbers honest. Every number in the README is generated from
+`results/results.csv` by `make report`; this file explains where those rows come from.
+
+## Task and data
+
+A countermeasure (CM) scores a 4-second audio window; higher means more likely bona fide (the ASVspoof convention).
+
+| Dataset | Use | Train | Dev | Eval |
+|---|---|---|---|---|
+| ASVspoof 2019 LA (ODC-By) | pipeline gate, fast iteration, front-end control | 2,580 bona / 22,800 spoof, A01–A06 | 2,548 / 22,296, A01–A06 | 7,355 / 63,882, A07–A19 (11 truly unseen) |
+| ASVspoof 5 Track 1 (ODC-By) | headline | 182,357 (18,797 bona), A01–A08 | 140,950, A09–A16 | 680,774, A17–A32, codecs C00–C11 |
+
+Counts as verified on this machine are in `results/env/data.json`. ASVspoof 5 eval is the only set with codec
+conditions; C08–C11 (Opus-NB, AMR-NB, Speex-NB, simulated PSTN) are the narrowband "phone group" in every table.
+
+<!-- BEGIN:data_check -->
+<!-- END:data_check -->
+
+## The dev-only rule
+
+Model selection, early stopping, score calibration and every operating-point threshold are chosen on **dev**.
+Eval is scored once per final checkpoint and read only by `callerid/evaluate.py`, which has no path from eval metrics
+back into any choice. Per-epoch selection uses `dev_sel`, a fixed stratified 20,000-utterance subset of ASVspoof 5 dev
+(seed 0, stratified by attack × key, list in `data/splits/dev_sel.txt`); the full dev set is used once per run for
+calibration and thresholds.
+
+## Cropping conventions
+
+- Training: a random 4.0 s crop (64,000 samples at 16 kHz); shorter files are repeat-padded (AASIST convention).
+- Scoring: the **first 64,600 samples**, repeat-padded, as in the AASIST and SSL_Anti-spoofing code, so our numbers are
+  comparable with the literature. The 2 s row of Table 4 scores the first 32,000 samples instead.
+- The streaming service scores 4.0 s windows with a 1.0 s hop; its window is 64,000 samples, the training crop.
+
+## Model
+
+`microsoft/wavlm-base` (94.4M, LibriSpeech 960 h, CC BY-SA 3.0) loaded through `transformers`, all 13 hidden states
+combined by a learned softmax weighting, projected 768 → 128, then the AASIST graph-attention back end ported from
+SSL_Anti-spoofing (`callerid/models/aasist_backend.py`, 414k parameters). The convolutional feature encoder is frozen;
+the transformer and the back end are fine-tuned. The back end runs in fp32 inside bf16 autocast: its graph attention
+divides tanh logits by a temperature of 100, which bf16 cannot resolve.
+
+One thing the port surfaced: the reference `Residual_block` computes a BatchNorm + SELU pre-activation and then
+discards it, feeding the raw input to the first convolution. We keep that behaviour by default so results compare with
+the published recipe (`pre_activation: false`), and expose the intended variant as an option.
+
+## Training recipe
+
+AdamW (weight decay 1e-4), two parameter groups (SSL 1e-5, back end 1e-4), linear warm-up over 1,000 steps then cosine
+decay to 1%, batch 24 in bf16 autocast, gradient clipping at 1.0. ASVspoof 5 epochs are balanced draws of 40,000
+utterances (all bona fide plus an equal number of spoofs spread evenly over A01–A08, resampled every epoch); 2019 LA
+runs use the full training set with class-weighted cross-entropy (0.9 / 0.1), as in the reference. Selection by
+dev_sel minDCF, EER as tiebreak, early stop after 3 epochs without improvement. Seed 0 unless a row says otherwise.
+
+## Telephony augmentation
+
+Applied on the CPU worker after cropping, with probability 0.6: resample 16 → 8 kHz, optional 300–3400 Hz band-pass,
+one codec (G.711 μ-law 0.35, A-law 0.25, G.726 32 kbit/s 0.2, GSM-FR 0.2), Gilbert–Elliott packet loss on 20 ms frames
+(loss 1–10%, bursts 1–3 frames, zero-fill or repeat-with-fade concealment) with probability 0.5, resample back to
+16 kHz. Then RawBoost algorithm 5 with probability 0.5 and a random gain of ±6 dB. G.711 is NumPy (exact ITU segment
+quantisation, unit-tested against ffmpeg to ≤ 1 code); G.726 and GSM go through ffmpeg pipes.
+
+**Held out from training:** Opus, AMR-NB/WB, Speex, MP3, M4A, Encodec and PSTN. Every ASVspoof 5 eval codec is
+therefore unseen. The two "own channel" rows of Table 3 (G.711 and G.711 + loss applied to C00 eval audio) are the
+only seen-codec-type conditions and are labelled as such.
+
+## Metrics
+
+Own implementations in `callerid/eval/metrics.py`, checked against the official ASVspoof 5 evaluation package to
+machine precision on synthetic scores (parity test in `tests/test_metrics.py`; the package is unlicensed, so it is
+called, not vendored).
+
+- **EER** from the DET curve built exactly as the official package builds it.
+- **minDCF** with C_miss = 1, C_fa = 10, π_spoof = 0.05, normalised as in the ASVspoof 5 paper: DCF(τ) = 1.9·P_miss,bona(τ) + P_fa,spoof(τ).
+- **actDCF** at τ = −log β on scores calibrated to log-likelihood ratios by logistic regression fitted on full dev;
+  reported before and after calibration. **Cllr** on calibrated scores.
+- **Operating point:** the dev threshold rejecting 1% of bona fide; eval reports the bona fide false-alarm and spoof miss
+  rates at that fixed threshold, overall, per codec and on the phone group.
+- Per-attack rows pair each attack's spoofs with all bona fide trials. 95% CIs are percentile bootstraps over utterances
+  (1,000 resamples, stratified by key); R3-vs-R4 differences use a paired bootstrap on the same utterances.
+
+## Gates
+
+<!-- BEGIN:gates -->
+| Gate | Check | Result |
+|---|---|---|
+| G1 pipeline | original AASIST with released weights reproduces 0.83% EER on 2019 LA eval within ±0.15 | pending |
+| G2 model | SSL+AASIST overfits one batch; finite logits in fp32 and bf16 | pending |
+| G3 collapse | epoch-1 dev EER < 20% (2019 LA) and < 30% (ASVspoof 5) | pending |
+| G4 parity | our minDCF/EER/actDCF/Cllr match the official package to 3 decimals on the headline eval scores | pending |
+<!-- END:gates -->
+
+## Environment
+
+Windows 11, RTX 4070 (12 GB), WSL2 Ubuntu, Docker Desktop. Container `nvcr.io/nvidia/pytorch:26.11-py3` (Python 3.12.3,
+PyTorch 2.15 NGC build) plus ffmpeg with libavcodec-extra and transformers 5.27.1; full `pip freeze` in
+`results/env/env.json`. GPU clocks were left unlocked. Every latency number is labelled with its scope (L1 model
+forward, L2 server, L3 end to end) and concurrency.
+
+## Deviations from the brief, found on the machine
+
+- The WSL distro is Ubuntu 26.04 (`Ubuntu`), not 24.04; no effect on the method.
+- Disk: the full ASVspoof 5 download needs about 160 GB more than the PC had free at the start; the fetch script waits
+  for space, and any table computed on a partial eval set says so in its caption with the trial counts.

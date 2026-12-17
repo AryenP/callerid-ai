@@ -1,0 +1,9 @@
+run: r2_w2v2_la19
+front_end: facebook/wav2vec2-base
+train: {dataset: la19, extra: []}
+select: {dataset: la19, split: dev}
+dev_set: {dataset: la19, split: dev}
+eval_sets: [{dataset: la19, split: eval}]
+aug:
+  rawboost: {p: 1.0, algo: 5}
+optim: {epochs: 20, n_per_epoch: 25380, balanced: false, class_weights: [0.9, 0.1], patience: 4}

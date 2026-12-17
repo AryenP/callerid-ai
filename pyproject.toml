@@ -1,0 +1,19 @@
+[project]
+name = "callerid-ai"
+version = "0.1.0"
+description = "Synthetic-voice detection for phone audio: WavLM + AASIST with telephony-channel augmentation, evaluated on ASVspoof 5, served over WebSockets."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: needs a model download or a dataset"]
+addopts = "-m 'not slow'"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

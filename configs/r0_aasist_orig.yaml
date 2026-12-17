@@ -1,0 +1,7 @@
+run: r0_aasist_orig
+model: aasist_original          # released clovaai weights; gate G1 only
+weights: /src/aasist/models/weights/AASIST.pth
+aasist_config: /src/aasist/config/AASIST.conf
+score_samples: 64600
+eval_sets: [{dataset: la19, split: eval}]
+dev_set: {dataset: la19, split: dev}

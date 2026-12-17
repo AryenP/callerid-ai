@@ -1,0 +1,12 @@
+# host
+name, driver_version, memory.total [MiB]
+NVIDIA GeForce RTX 4070, 621.47, 12282 MiB
+# wsl
+6.18.33.2-microsoft-standard-WSL2
+12
+               total        used        free      shared  buff/cache   available
+Mem:              19           1          10           0           7          18
+/dev/sdd       1007G   82G  874G   9% /
+# docker
+Docker version 29.10.1, build c48360f
+[callerid@sha256:6dcedf3e641e2e03512ebf646f8dc57c1a6c046a57c18c5dfdd6ac84736210bc] sha256:6dcedf3e641e2e03512ebf646f8dc57c1a6c046a57c18c5dfdd6ac84736210bc
