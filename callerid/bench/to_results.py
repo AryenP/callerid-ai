@@ -92,8 +92,10 @@ def offline_rows(report: dict, run: str, commit: str, gpu_name: str = "") -> lis
     return rows
 
 
-# Export variants in an onnx_parity_<run>.json (scripts/export_onnx.py) or trt_parity_<run>.json (scripts/build_trt.py).
-PARITY_VARIANTS = {"fp32": "onnx-fp32", "int8": "onnx-int8", "trt_fp16": "trt-fp16"}
+# Variants in onnx_parity_<run>.json (scripts/export_onnx.py), trt_parity_<run>.json (scripts/build_trt.py) and
+# precision_parity_<run>.json (scripts/precision_parity.py: the torch autocast paths the service runs).
+PARITY_VARIANTS = {"fp32": "onnx-fp32", "int8": "onnx-int8", "trt_fp16": "trt-fp16", "torch_bf16": "torch-bf16",
+                   "torch_fp16": "torch-fp16"}
 
 
 def parity_rows(report: dict, run: str, commit: str) -> list[dict]:
@@ -149,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
     offline = raw / f"latency_offline_{args.run}.json"
     if offline.exists():
         rows += offline_rows(json.loads(offline.read_text()), args.run, commit, gpu_name)
-    for name in (f"onnx_parity_{args.run}.json", f"trt_parity_{args.run}.json"):
+    for name in (f"onnx_parity_{args.run}.json", f"trt_parity_{args.run}.json", f"precision_parity_{args.run}.json"):
         if (raw / name).exists():
             rows += parity_rows(json.loads((raw / name).read_text()), args.run, commit)
     for path in sorted(raw.glob(f"replay_{args.run}_c*.json"), key=lambda p: int(p.stem.rsplit("_c", 1)[1])):
