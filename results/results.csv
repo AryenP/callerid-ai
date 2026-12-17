@@ -471,3 +471,9 @@ r4d_wavlm_asv5la19_tel,onnx-int8,,,,asv5_dev,export_parity,"800 utterances (400 
 r4d_wavlm_asv5la19_tel,trt-fp16,,,,asv5_dev,export_parity,"800 utterances (400 bona fide), seed 0",,eer,0.0275,,,400,400,,,,,,,,f359c36,2026-12-17T13:43:48-08:00,torch EER 0.0275; gate fail
 r4d_wavlm_asv5la19_tel,trt-fp16,,,,asv5_dev,export_parity,"800 utterances (400 bona fide), seed 0",,max_abs_score_diff,0.18640899658203125,,,400,400,,,,,,,,f359c36,2026-12-17T13:43:48-08:00,gate fail
 r4d_wavlm_asv5la19_tel,trt-fp16,,,,asv5_dev,export_parity,"800 utterances (400 bona fide), seed 0",,mean_abs_score_diff,0.03348934806184843,,,400,400,,,,,,,,f359c36,2026-12-17T13:43:48-08:00,gate fail
+r4d_wavlm_asv5la19_tel,torch-bf16,,,,asv5_dev,export_parity,"800 utterances (400 bona fide), seed 0",,eer,0.03,,,400,400,,,,,,,,92c063f,2026-12-17T13:44:59-08:00,torch EER 0.0275; gate fail
+r4d_wavlm_asv5la19_tel,torch-bf16,,,,asv5_dev,export_parity,"800 utterances (400 bona fide), seed 0",,max_abs_score_diff,2.447296142578125,,,400,400,,,,,,,,92c063f,2026-12-17T13:44:59-08:00,gate fail
+r4d_wavlm_asv5la19_tel,torch-bf16,,,,asv5_dev,export_parity,"800 utterances (400 bona fide), seed 0",,mean_abs_score_diff,0.08934762096730992,,,400,400,,,,,,,,92c063f,2026-12-17T13:44:59-08:00,gate fail
+r4d_wavlm_asv5la19_tel,torch-fp16,,,,asv5_dev,export_parity,"800 utterances (400 bona fide), seed 0",,eer,0.0275,,,400,400,,,,,,,,92c063f,2026-12-17T13:44:59-08:00,torch EER 0.0275; gate fail
+r4d_wavlm_asv5la19_tel,torch-fp16,,,,asv5_dev,export_parity,"800 utterances (400 bona fide), seed 0",,max_abs_score_diff,0.09664726257324219,,,400,400,,,,,,,,92c063f,2026-12-17T13:44:59-08:00,gate fail
+r4d_wavlm_asv5la19_tel,torch-fp16,,,,asv5_dev,export_parity,"800 utterances (400 bona fide), seed 0",,mean_abs_score_diff,0.007502772151492536,,,400,400,,,,,,,,92c063f,2026-12-17T13:44:59-08:00,gate fail
