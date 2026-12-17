@@ -64,8 +64,12 @@ def build_runner(args: argparse.Namespace) -> ModelRunner:
         from callerid.serve.onnx_runner import OnnxRunner
 
         return OnnxRunner(args.onnx, threads=args.threads, max_batch=max(args.batch))
+    if getattr(args, "trt", None):
+        from callerid.serve.trt_runner import TrtRunner
+
+        return TrtRunner(args.trt, max_batch=max(args.batch))
     if not args.checkpoint:
-        raise SystemExit("one of --checkpoint, --onnx or --dummy is required")
+        raise SystemExit("one of --checkpoint, --onnx, --trt or --dummy is required")
     from callerid.serve.model_runner import TorchRunner
 
     return TorchRunner(args.checkpoint, device=args.device, dtype=args.dtype, max_batch=max(args.batch))
@@ -75,8 +79,8 @@ def run_once(args: argparse.Namespace) -> dict:
     runner = build_runner(args)
     configs = [time_config(runner, b, s, args.warmup, args.timed) for b in args.batch for s in args.samples]
     cpu = args.dummy or getattr(args, "onnx", None)
-    return {"model": runner.name, "device": "cpu" if cpu else args.device,
-            "dtype": ("onnx" if getattr(args, "onnx", None) else args.dtype), "configs": configs}
+    dtype = "onnx" if getattr(args, "onnx", None) else "trt-fp16" if getattr(args, "trt", None) else args.dtype
+    return {"model": runner.name, "device": "cpu" if cpu else args.device, "dtype": dtype, "configs": configs}
 
 
 def _without(argv: list[str], flags_with_value: set[str]) -> list[str]:
@@ -120,6 +124,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--checkpoint")
     p.add_argument("--dummy", action="store_true")
     p.add_argument("--onnx", help="ONNX file from scripts/export_onnx.py, timed on CPU with ONNX Runtime")
+    p.add_argument("--trt", help="TensorRT FP16 engine, or an fp32 ONNX file to build one from (cached); "
+                                 "the window is fixed, so pass --samples with the export's window")
     p.add_argument("--threads", type=int, default=4, help="ONNX Runtime intra-op threads for --onnx")
     p.add_argument("--device", default="cuda")
     p.add_argument("--dtype", default="bf16", choices=["bf16", "fp16", "fp32"])

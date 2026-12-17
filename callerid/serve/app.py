@@ -552,8 +552,12 @@ def build_runner(args: argparse.Namespace) -> ModelRunner:
         from .onnx_runner import OnnxRunner
 
         return OnnxRunner(args.onnx, threads=getattr(args, "threads", 4), max_batch=args.max_batch)
+    if getattr(args, "trt", None):
+        from .trt_runner import TrtRunner
+
+        return TrtRunner(args.trt, max_batch=args.max_batch)
     if not args.checkpoint:
-        raise SystemExit("one of --checkpoint, --onnx or --dummy is required")
+        raise SystemExit("one of --checkpoint, --onnx, --trt or --dummy is required")
     from .model_runner import TorchRunner
 
     return TorchRunner(args.checkpoint, device=args.device, dtype=args.dtype, max_batch=args.max_batch)
@@ -564,6 +568,7 @@ def main(argv: list[str] | None = None) -> None:
     source = p.add_mutually_exclusive_group()
     source.add_argument("--checkpoint", help="SSLAASIST torch checkpoint (GPU, bf16 autocast)")
     source.add_argument("--onnx", help="ONNX file from scripts/export_onnx.py (fp32 or int8), run on CPU with ORT")
+    source.add_argument("--trt", help="TensorRT FP16 engine, or an fp32 ONNX file to build one from (cached), on GPU")
     source.add_argument("--dummy", action="store_true", help="spectral-flatness stand-in runner; no checkpoint needed")
     p.add_argument("--device", default="cuda")
     p.add_argument("--dtype", default="bf16", choices=["bf16", "fp16", "fp32"])
