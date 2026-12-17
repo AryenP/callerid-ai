@@ -1,0 +1,260 @@
+% What a phone line does to a deepfake detector -- 4-page Interspeech-style preprint.
+%
+% Layout: the official Interspeech author kit is distributed through Overleaf, not a public repository, so this file
+% uses an article-class two-column approximation (A4, Times, two columns, IEEEtran references). For submission,
+% replace the preamble down to \begin{document} with the kit's \documentclass{Interspeech} preamble; the body needs
+% no changes. Interspeech review is double-blind: remove the author block and the repository link before submitting.
+%
+% Numbers: none are typed here. Every result is a macro from generated/macros.tex and every results table is
+% generated/table_*.tex, both written by `python -m callerid.report.paper` from results/results.csv. A value that
+% has not been measured yet prints as PENDING.
+\documentclass[10pt,twocolumn,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}
+\usepackage[a4paper,top=25mm,bottom=25mm,left=20mm,right=20mm,columnsep=8mm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\pending}{\textbf{PENDING}}
+\input{generated/macros}
+
+\title{What a phone line does to a deepfake detector: codec augmentation,\\
+unseen narrowband channels and open-weight voice cloners}
+% TODO(author): full name and affiliation.
+\author{Aryen\\ \small\url{https://github.com/AryenP/callerid-ai}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Synthetic-voice detectors are trained and benchmarked on wideband studio audio, but the calls they are meant to
+protect arrive through 8\,kHz narrowband codecs. We measure what that channel does to a WavLM-base + AASIST
+countermeasure on ASVspoof~5, whose evaluation set passes every utterance through one of twelve codec conditions that
+never occur in training. Trained on clean audio, the model reaches \RthreeEvalEER\% EER overall and
+\RthreePhoneEER\% on the four narrowband telephone conditions. Training with a simulated phone channel
+(G.711, G.726, GSM, bursty packet loss) that contains none of those codecs gives \RfourEvalEER\% and
+\RfourPhoneEER\%; at a threshold fixed on development data to reject 1\% of genuine callers, it lets through
+\RfourPhoneMiss\% of synthetic narrowband calls. We also report RawBoost's contribution, Malafide adversarial
+attacks, a fresh set of open-weight voice cloners, and the latency of a streaming service that accepts Twilio media
+streams. Every number is generated from one results file in the released repository.
+\end{abstract}
+
+\section{Introduction}
+Voice cloning is now cheap enough to be used in phone fraud, and the natural place to detect it is the call itself.
+Anti-spoofing countermeasures (CMs) have improved quickly on the ASVspoof benchmarks
+\cite{wang2020asvspoof2019,liu2023asvspoof2021,wang2024asvspoof5}, but a deployed CM sees a different signal from
+the one it was trained on: speech resampled to 8\,kHz, compressed by a narrowband speech codec, and damaged by packet
+loss. ASVspoof~5 makes this measurable \cite{wang2024asvspoof5,wang2026asvspoof5db}. Its evaluation set applies
+twelve codec conditions, four of them narrowband telephone channels (Opus-NB, AMR-NB, Speex-NB and simulated PSTN),
+to sixteen attacks that do not appear in training or development data.
+
+We ask three questions. How far does a CM trained on clean audio degrade on the narrowband conditions? Does training
+through a simulated phone channel built from \emph{other} codecs transfer to those unseen channels, and at what cost
+on wideband audio? And what does the resulting detector cost to run on live calls? The contributions are a controlled
+set of runs that differ only in augmentation (R3--R5), per-codec and per-attack results with bootstrap confidence
+intervals and dev-only operating points, an evaluation on recent open-weight voice cloners, and a measured streaming
+service. Code, score files and the generator that writes every number in this paper are public.
+
+\section{Related work}
+AASIST \cite{jung2022aasist} models spectro-temporal artefacts with heterogeneous graph attention; replacing its
+sinc front end with a fine-tuned self-supervised model (wav2vec~2.0 \cite{baevski2020wav2vec}) and adding RawBoost
+augmentation \cite{tak2022rawboost} gave large gains on ASVspoof 2021 \cite{tak2022ssl}. WavLM
+\cite{chen2022wavlm} adds denoising and utterance mixing to self-supervised pre-training, which may suit noisy
+channels. ASVspoof 2021 introduced transmitted logical-access audio \cite{liu2023asvspoof2021}; ASVspoof~5 adds
+crowdsourced data, codec conditions and adversarial attacks, including Malafide \cite{panariello2023malafide}, an
+optimised convolutive filter that degrades CMs while preserving speech quality
+\cite{wang2024asvspoof5,wang2026asvspoof5db}. We follow its metrics and protocol and focus on the narrowband subset.
+
+\section{Method}
+\subsection{Model}
+The CM is \texttt{microsoft/wavlm-base} \cite{chen2022wavlm} followed by the AASIST back end
+\cite{jung2022aasist} as ported in the wav2vec~2.0 anti-spoofing recipe \cite{tak2022ssl}. All thirteen hidden states
+are combined by learned softmax weights and projected from 768 to 128 dimensions. The convolutional feature encoder is
+frozen; the transformer and back end are fine-tuned. The score is the bona fide minus spoof logit, so higher means more
+likely genuine. The back end runs in fp32 inside bf16 autocast because its graph attention divides by a temperature of
+100, which bf16 cannot resolve. Porting surfaced one quirk: the reference residual block computes a pre-activation and
+then discards it; we keep that behaviour for comparability.
+
+\subsection{Telephony channel simulation}
+Applied on the fly after cropping with probability 0.6: resample 16$\to$8\,kHz, optionally band-pass 300--3400\,Hz,
+apply one codec (G.711 $\mu$-law 0.35, A-law 0.25, G.726 at 32\,kbit/s 0.2, GSM full rate 0.2), with probability 0.5
+apply Gilbert--Elliott packet loss on 20\,ms frames (1--10\% loss, mean burst 1--3 frames, zero-fill or
+repeat-with-fade concealment), and resample back to 16\,kHz. RawBoost algorithm~5 \cite{tak2022rawboost} follows with
+probability 0.5, then a random gain of up to $\pm$6\,dB. G.711 is an exact segment quantiser; G.726 and GSM run
+through ffmpeg. Opus, AMR, Speex, MP3, M4A, Encodec and PSTN are held out, so \emph{every} ASVspoof~5 evaluation codec
+is unseen.
+
+\subsection{Training runs}
+\begin{table}[t]
+\centering\small
+\caption{Runs. R3--R5 differ only in augmentation.}
+\label{tab:runs}
+\begin{tabular}{lll}
+\toprule
+Run & Model and training data & Augmentation \\
+\midrule
+R0 & AASIST, released weights, 2019 LA & -- \\
+R1 & WavLM-base + AASIST, 2019 LA & RawBoost \\
+R2 & wav2vec~2.0-base + AASIST, 2019 LA & RawBoost \\
+R3 & WavLM-base + AASIST, ASVspoof~5 & none \\
+R4 & WavLM-base + AASIST, ASVspoof~5 & telephony + RawBoost \\
+R5 & WavLM-base + AASIST, ASVspoof~5 & telephony \\
+\bottomrule
+\end{tabular}
+\end{table}
+Table~\ref{tab:runs} lists the runs. R0 reproduces the published AASIST result as a pipeline gate; R1 and R2 compare
+front ends on 2019 LA \cite{wang2020asvspoof2019}. R3--R5 are the experiment. All use AdamW (weight decay $10^{-4}$;
+learning rate $10^{-5}$ for the SSL model and $10^{-4}$ for the back end), 1,000 warm-up steps then cosine decay,
+batch 24, gradient clipping at 1.0, random 4\,s training crops and seed 0. ASVspoof~5 epochs are balanced draws of
+40,000 utterances (all bona fide and an equal number of spoofs spread evenly over attacks A01--A08, redrawn each
+epoch); training stops after three epochs without improvement.
+
+\section{Experimental setup}
+\textbf{Data.} ASVspoof 2019 LA eval has \LaEvalNBona{} bona fide and \LaEvalNSpoof{} spoofed trials. ASVspoof~5
+Track~1 eval as scored here has \AsvEvalNBona{} bona fide and \AsvEvalNSpoof{} spoofed trials, of which
+\AsvPhoneNBona{} and \AsvPhoneNSpoof{} fall in the phone group C08--C11. Each utterance is scored on its first
+64,600 samples, repeat-padded, as in the AASIST code.
+
+\textbf{Metrics.} We report minDCF with $C_\mathrm{miss}=1$, $C_\mathrm{fa}=10$, $\pi_\mathrm{spoof}=0.05$,
+normalised as in ASVspoof~5, $\mathrm{DCF}(\tau)=1.9\,P_\mathrm{miss,bona}(\tau)+P_\mathrm{fa,spoof}(\tau)$; EER; actDCF
+at $\tau=-\log\beta$ before and after calibration; and $C_\mathrm{llr}$ after calibration
+\cite{wang2024asvspoof5}. Our implementation is checked against the official ASVspoof~5 evaluation package on real
+score files (a parity test in the repository). Per-codec rows compare that codec's bona fide and spoofed trials; per-attack rows pair
+one attack's spoofs with all bona fide trials. 95\% confidence intervals are percentile bootstraps over utterances
+(1,000 resamples, stratified by class).
+
+\textbf{Dev-only selection.} Checkpoint selection and early stopping use a fixed stratified 20,000-utterance subset of
+ASVspoof~5 dev. Logistic-regression calibration to log-likelihood ratios and the operating threshold (the dev score
+that rejects 1\% of bona fide trials) are fitted once on the full dev set. Evaluation scores are read only by the
+evaluation script, which has no path back into any choice. The operating point is reported as the spoof miss rate on
+eval at that fixed threshold, the number a deployment experiences.
+
+\section{Results}
+\textbf{Pipeline gate.} The released AASIST weights (R0) give \RzeroLaEER\% EER
+(95\% CI \RzeroLaEERlo--\RzeroLaEERhi) on 2019 LA eval against the published \PubAasistLaEER\%
+\cite{jung2022aasist}. With our recipe, WavLM-base + AASIST (R1) reaches \RoneLaEER\% and wav2vec~2.0-base + AASIST
+(R2) \RtwoLaEER\% (Table~\ref{tab:la19}).
+
+\begin{table}[t]
+\centering\small
+\caption{ASVspoof 2019 LA eval. R3--R5 are trained on ASVspoof~5 and tested across datasets.}
+\label{tab:la19}
+\input{generated/table_la19}
+\end{table}
+
+\begin{table*}[t]
+\centering\small
+\caption{ASVspoof~5 Track~1 eval, all conditions pooled. Published rows are from \cite{wang2024asvspoof5}; the
+official baselines are closed-condition systems and are listed for scale, not as a like-for-like comparison. Miss is
+the spoof miss rate at the dev threshold that rejects 1\% of bona fide trials.}
+\label{tab:asv5}
+\input{generated/table_asv5}
+\end{table*}
+
+\textbf{ASVspoof 5.} Table~\ref{tab:asv5} gives pooled results. Without augmentation (R3) the model reaches
+minDCF \RthreeEvalMinDCF{} and \RthreeEvalEER\% EER (CI \RthreeEvalEERlo--\RthreeEvalEERhi); with the telephony
+channel and RawBoost (R4), \RfourEvalMinDCF{} and \RfourEvalEER\%
+(CI \RfourEvalEERlo--\RfourEvalEERhi). Calibration on dev moves R4's actDCF from \RfourEvalActDCFraw{} to
+\RfourEvalActDCFcal{}.
+
+\begin{table*}[t]
+\centering\small
+\caption{Per codec condition on ASVspoof~5 eval (EER \% / minDCF). No run was trained on any of these codecs; C08--C11
+are the narrowband telephone conditions.}
+\label{tab:codecs}
+\input{generated/table_codecs}
+\end{table*}
+
+\textbf{Unseen narrowband channels.} Table~\ref{tab:codecs} breaks results down by codec. On the pooled phone group
+C08--C11, EER is \RthreePhoneEER\% for R3 and \RfourPhoneEER\% for R4, a change of \RfourVsRthreePhoneEER{}
+percentage points; on uncompressed audio (C00) the change is \RfourVsRthreeCleanEER{} points
+(\RthreeCleanEER\% to \RfourCleanEER\%). % TODO(results): interpret transfer from G.711/G.726/GSM to AMR-NB, Speex-NB, Opus-NB and PSTN.
+
+\textbf{RawBoost.} Removing RawBoost from the telephony recipe (R5) gives \RfivePhoneEER\% on the phone group and
+\RfiveEvalEER\% overall, changes of \RfiveVsRfourPhoneEER{} and \RfiveVsRfourEvalEER{} points relative to R4.
+
+\begin{table}[t]
+\centering\small
+\caption{Per attack on ASVspoof~5 eval, EER (\%). Each attack's spoofs are paired with all bona fide trials.}
+\label{tab:attacks}
+\input{generated/table_attacks}
+\end{table}
+
+\textbf{Attacks.} Table~\ref{tab:attacks} lists every evaluation attack. For R4 the mean per-attack EER is
+\RfourTtsVcEER\% over ordinary TTS and voice-conversion attacks, \RfourMalafideEER\% over the Malafide attacks
+\cite{panariello2023malafide} and \RfourMalacopulaEER\% over Malacopula; the hardest single attack is
+\RfourWorstAttack{} at \RfourWorstAttackEER\%.
+
+\textbf{Operating point.} At the dev threshold that rejects 1\% of genuine callers, R4 misses \RfourEvalMiss\% of
+spoofed trials overall and \RfourPhoneMiss\% on the phone group, while rejecting \RfourEvalFAR\% and
+\RfourPhoneFAR\% of eval bona fide trials. The gap between the dev and eval false-alarm rates is the calibration
+shift a deployment would see.
+
+\begin{table}[t]
+\centering\small
+\caption{Fresh-TTS set: open-weight zero-shot TTS systems not seen in training, EER (\%).}
+\label{tab:fresh}
+\input{generated/table_fresh}
+\end{table}
+
+\textbf{Open-weight voice cloners.} ASVspoof~5 attacks date from 2023--24. To probe newer generators we score a
+separate set of \FreshNSpoof{} utterances cloned by \FreshNSystems{} open-weight zero-shot TTS systems, against
+\FreshNBona{} bona fide utterances that served as their voice references (Table~\ref{tab:fresh}), using the
+ASVspoof~5 dev calibration and threshold unchanged. Pooled EER is \RthreeFreshEER\% for R3 and \RfourFreshEER\% for
+R4; at the dev threshold R4 misses \RfourFreshMiss\% of cloned utterances. Each utterance is also scored after a
+G.711 $\mu$-law channel, a codec R4 saw in training: R4 gives \RfourFreshCleanEER\% EER on the clean copies and
+\RfourFreshTelEER\% on the telephone copies.
+% TODO(fresh set): name the systems, versions and licences, and the corpus the reference voices come from.
+
+\section{Serving}
+The service accepts Twilio media streams (8\,kHz $\mu$-law, 20\,ms frames) over a WebSocket, resamples to 16\,kHz,
+and scores a 4\,s window every second per call, micro-batching up to 16 windows on one GPU. We report three latency
+scopes per window: L1 model inference, L2 server time from the last audio frame to the result, and L3 end to end at
+the replay client. Calls are synthetic audio replayed on a real-time schedule over a loopback socket for
+\ServeCallSeconds\,s each, using the \ServeRun{} checkpoint (latency depends on the architecture, which all WavLM
+runs share).
+
+\begin{table}[t]
+\centering\small
+\caption{Streaming latency per 4\,s window (ms) on one \ServeGpu{}, by number of concurrent calls. GPU clocks were not
+locked.}
+\label{tab:serving}
+\input{generated/table_serving}
+\end{table}
+
+At \ServeMaxCalls{} concurrent calls (\ServeMaxCallsWindows{} windows measured) the end-to-end latency is
+\ServeMaxCallsLthreePfifty\,ms at p50 and \ServeMaxCallsLthreePninetyfive\,ms at p95, and \ServeDroppedTotal{}
+windows were dropped across all loads (Table~\ref{tab:serving}). A single call is slower
+(\ServeOneCallLthreePfifty\,ms p50) because one window per second leaves the unlocked GPU in a low power state; back
+to back, one window takes \OfflineGpuPfifty\,ms at p50. On CPU, an ONNX export runs a window in
+\OnnxFpCpuPfifty\,ms (fp32) or \OnnxIntCpuPfifty\,ms (int8) at p50. The fp32 export matches PyTorch to within
+\OnnxFpMaxDiff{} on \OnnxFpParityN{} utterances; dynamic int8 quantisation shifts some scores by up to
+\OnnxIntMaxDiff{}, so an int8 model needs its own dev calibration.
+
+\section{Limitations}
+Each configuration is trained once (seed 0), so differences between runs include seed variance that the utterance
+bootstrap does not capture. Scoring uses the first 4\,s of each utterance. The narrowband conditions are codec
+simulations from ASVspoof~5, not carrier recordings, and the serving benchmark uses synthetic calls on a loopback
+socket, so real network time adds to L3. Calibration and thresholds are fitted on dev, whose attacks differ from eval
+by design. ASVspoof~5 attacks predate current commercial cloning services, which the fresh set only partly covers.
+The detector produces a signal, not a verdict, and should not be used to accuse an individual.
+
+\section{Conclusion}
+% TODO(results): one paragraph once R3--R5 and the fresh set are in; state the phone-group change and the operating
+% point as the two headline numbers.
+We measured how a WavLM-base + AASIST countermeasure behaves on unseen narrowband telephone channels, with and without
+a simulated phone channel in training. On the ASVspoof~5 phone group, R4 reaches \RfourPhoneEER\% EER against
+\RthreePhoneEER\% for clean training (\RfourVsRthreePhoneEER{} points). All code, scores and the generator for every
+number in this paper are released.
+
+\textbf{Reproducibility.} Numbers generated from \ResultsRows{} result rows, newest dated \ResultsAsOf.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

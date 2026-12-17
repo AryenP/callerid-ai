@@ -6,7 +6,7 @@ RUN ?= r4_wavlm_asv5_tel
 SET ?= eval
 CALLS ?= 1 4 16
 
-.PHONY: build shell fetch-data data-check test sanity train score score-mc eval eval-mc pgd ttd serve bench-serve report aug-demo env lint
+.PHONY: build shell fetch-data data-check test sanity train score score-mc eval eval-mc pgd ttd serve bench-serve report paper aug-demo env lint
 
 build:            ## container image callerid:dev
 	docker build -t callerid:dev -f docker/Dockerfile .
@@ -67,3 +67,8 @@ aug-demo:         ## 6 bona fide 2019 LA clips through the phone channel + spect
 report:           ## tables and plots from results/results.csv, README tables refreshed
 	$(DK) -- python -m callerid.report.tables
 	$(DK) -- python -m callerid.report.plots
+	$(DK) -- python -m callerid.report.paper
+
+paper:            ## preprint macros/tables from results/results.csv + static checks; PDF if latexmk is installed
+	$(DK) -- python -m callerid.report.paper --check
+	$(MAKE) -C paper pdf
