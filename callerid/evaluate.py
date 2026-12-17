@@ -159,6 +159,9 @@ def main() -> None:
 
     for es in cfg.get("eval_sets", []):
         name = f"{es['dataset']}_{es['split']}"
+        if not score_path(cfg, es["dataset"], es["split"], cfg["score_samples"], None).exists():
+            print(f"skipping {name}: not scored yet")
+            continue
         ev = load_scores(cfg, es["dataset"], es["split"])
         base = {**meta, "eval_set": name, "subset": "full"}
         bona, spoof = split_scores(ev)

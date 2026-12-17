@@ -70,7 +70,9 @@ class SSLAASIST(nn.Module):
         if ssl_model is None:
             # SpecAugment-style time masking is the SSL model's pre-training regulariser; the reference
             # recipe (fairseq, mask=False) does not use it for fine-tuning.
-            ssl_model = AutoModel.from_pretrained(ssl_name, dtype=torch.float32, apply_spec_augment=False, use_kernels=False)
+            ssl_model = AutoModel.from_pretrained(
+                ssl_name, dtype=torch.float32, apply_spec_augment=False, use_kernels=False, layerdrop=0.0
+            )
             if normalize is None:
                 normalize = resolve_do_normalize(ssl_name)
         self.ssl = ssl_model
