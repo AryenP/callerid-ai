@@ -9,6 +9,11 @@ window the client records
 * L1: the server's ``latency_ms.inference`` (runner time for the batch the window rode in).
 
 Windows ending inside the first ``--warmup`` seconds are discarded from the statistics.
+
+With ``--spoof-dir`` each call is bona fide audio until ``--spoof-at`` seconds and spoof audio after it, and the
+summary adds time to detection: the audio time from the spoof onset to the end of the first window whose
+``alert`` is true (and to the first ``synthetic`` decision). That is the number a caller-protection product
+feels, since it includes filling the 4 s window and the two-consecutive-window alert rule.
 """
 from __future__ import annotations
 
@@ -122,7 +127,43 @@ async def fetch_health(ws_url: str) -> dict | None:
         return None
 
 
+def splice_call(bona8k: np.ndarray, spoof8k: np.ndarray, onset_s: float, sample_rate: int = audio.PHONE_RATE,
+                duration_s: float | None = None) -> np.ndarray:
+    """Bona fide audio up to ``onset_s``, spoof audio after it, cut to ``duration_s`` when given."""
+    onset = round(onset_s * sample_rate)
+    out = np.concatenate((bona8k[:onset], spoof8k)).astype(np.float32)
+    return out if duration_s is None else out[: round(duration_s * sample_rate)]
+
+
+def time_to_detection(results: list[dict], onset_ms: float) -> dict:
+    """Audio time from the spoof onset to the first alert and the first synthetic decision, in ms (None if never).
+
+    ``false_alerts_before_onset`` counts windows that alerted while the call was still bona fide.
+    """
+    after = sorted((r for r in results if r["window_end_ms"] > onset_ms), key=lambda r: r["window_end_ms"])
+    first_alert = next((r["window_end_ms"] for r in after if r["alert"]), None)
+    first_syn = next((r["window_end_ms"] for r in after if r["decision"] == "synthetic"), None)
+    return {
+        "first_alert_ms": None if first_alert is None else round(first_alert - onset_ms, 1),
+        "first_synthetic_ms": None if first_syn is None else round(first_syn - onset_ms, 1),
+        "false_alerts_before_onset": sum(1 for r in results if r["window_end_ms"] <= onset_ms and r["alert"]),
+    }
+
+
 def build_calls(args: argparse.Namespace) -> list[np.ndarray]:
+    if getattr(args, "spoof_dir", None):
+        spoof_files = audio.list_audio_files(Path(args.spoof_dir))
+        if not spoof_files:
+            raise SystemExit(f"no audio files under {args.spoof_dir}")
+        bona_files = audio.list_audio_files(Path(args.audio_dir)) if args.audio_dir else []
+        rng = np.random.default_rng(args.seed)
+        calls = []
+        for i in range(args.calls):
+            bona = (audio.load_call_audio(bona_files, args.spoof_at, rng) if bona_files
+                    else audio.synthetic_call(args.spoof_at, seed=args.seed + i))
+            spoof = audio.load_call_audio(spoof_files, args.duration - args.spoof_at, rng)
+            calls.append(splice_call(bona, spoof, args.spoof_at, duration_s=args.duration))
+        return calls
     if args.file:
         import soundfile as sf
 
@@ -164,6 +205,20 @@ def summarise(args: argparse.Namespace, calls: list[CallStats], health_before: d
     }
 
 
+def detection_summary(calls: list[CallStats], spoof_at_s: float) -> dict:
+    per_call = [time_to_detection(c.results, spoof_at_s * 1000.0) for c in calls]
+    alerted = [d["first_alert_ms"] for d in per_call if d["first_alert_ms"] is not None]
+    synthetic = [d["first_synthetic_ms"] for d in per_call if d["first_synthetic_ms"] is not None]
+    return {
+        "spoof_onset_s": spoof_at_s,
+        "calls": len(per_call),
+        "calls_alerted": len(alerted),
+        "time_to_alert_ms": percentiles(alerted),
+        "time_to_synthetic_ms": percentiles(synthetic),
+        "false_alerts_before_onset": sum(d["false_alerts_before_onset"] for d in per_call),
+    }
+
+
 async def main_async(args: argparse.Namespace) -> dict:
     waves = build_calls(args)
     loop = asyncio.get_running_loop()
@@ -175,7 +230,10 @@ async def main_async(args: argparse.Namespace) -> dict:
     calls = await asyncio.gather(*tasks)
     wall_s = time.perf_counter() - t_wall
     health_after = await fetch_health(args.url)
-    return summarise(args, list(calls), health_before, health_after, wall_s)
+    summary = summarise(args, list(calls), health_before, health_after, wall_s)
+    if getattr(args, "spoof_dir", None):
+        summary["detection"] = detection_summary(list(calls), args.spoof_at)
+    return summary
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -188,12 +246,18 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--audio-dir", help="directory of wav/flac files concatenated into calls")
     p.add_argument("--synthetic", action="store_true", help="deterministic speech-like audio instead of files")
     p.add_argument("--file", help="single-call demo: stream this file once, print live scores, no warm-up discard")
+    p.add_argument("--spoof-dir", help="time-to-detection mode: spoof files played from --spoof-at onwards")
+    p.add_argument("--spoof-at", type=float, help="seconds of bona fide audio before the spoof onset (default: half)")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--print", action="store_true", help="print every result as it arrives")
     p.add_argument("--out", help="write the JSON summary here (always printed to stdout)")
     args = p.parse_args(argv)
     if args.file:
         args.calls, args.warmup, args.print = 1, 0.0, True
+    if args.spoof_dir and args.spoof_at is None:
+        args.spoof_at = args.duration / 2.0
+    if args.spoof_dir and not 0.0 < args.spoof_at < args.duration:
+        raise SystemExit("--spoof-at must lie inside the call duration")
 
     summary = asyncio.run(main_async(args))
     text = json.dumps(summary, indent=2)
