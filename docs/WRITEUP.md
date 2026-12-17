@@ -5,8 +5,17 @@ other systems except where a published row is labelled as such.*
 
 ## 1. Setup
 
-<!-- pending: two sentences on the SSL + AASIST countermeasure and what ASVspoof 5 eval contains (16 unseen attacks,
-12 codec conditions, 4 of them narrowband phone channels) -->
+The countermeasure is a WavLM-base front end (94.8 M parameters, 13 hidden states mixed by learned softmax weights)
+feeding the AASIST graph-attention back end, trained end to end on 4 s crops and scored on the first 4 s of each
+utterance; the score is the bona fide-minus-spoof logit difference. ASVspoof 5 Track 1 eval has 680,774 utterances:
+16 attacks (A17–A32) that do not occur in train or dev, three of them adversarial (Malafide, Malacopula), each utterance
+passed through one of 12 codec conditions (C00 uncompressed, C01–C11 codecs) that the training data never contains.
+C08–C11 are narrowband telephone channels (Opus-NB, AMR-NB, Speex-NB, simulated PSTN) and form the "phone group" in
+every table below. Three training variants differ only in augmentation: R3 trains on the clean studio audio, R4 adds
+a telephony channel simulation (8 kHz resampling, G.711 μ/A-law, G.726, GSM, bursty packet loss) plus RawBoost, and R5
+is R4 without RawBoost. The pipeline is gated on ASVspoof 2019 LA first (`docs/METHOD.md`, Gates): the released AASIST
+weights reproduce their published 0.83% EER (0.82%, 95% CI 0.72–0.98), and our metric code matches the official
+ASVspoof 5 evaluation package on real score files to 1e-10.
 
 ## 2. Domain shift, measured
 
