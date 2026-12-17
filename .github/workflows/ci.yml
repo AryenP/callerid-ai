@@ -9,6 +9,6 @@ jobs:
         with: { python-version: "3.12" }
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libavcodec-extra libsndfile1
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install numpy scipy soundfile pandas pyyaml pytest pytest-asyncio fastapi "uvicorn[standard]" websockets httpx scikit-learn matplotlib transformers safetensors ruff
+      - run: pip install numpy scipy soundfile pandas pyyaml pytest pytest-asyncio fastapi "uvicorn[standard]" websockets httpx scikit-learn matplotlib transformers safetensors onnx onnxruntime ruff
       - run: ruff check callerid tests scripts
       - run: python -m pytest -q

@@ -6,6 +6,9 @@ readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 
+[project.optional-dependencies]
+export = ["onnx>=1.16", "onnxruntime>=1.18"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["slow: needs a model download or a dataset"]

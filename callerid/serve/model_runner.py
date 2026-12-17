@@ -103,11 +103,7 @@ class TorchRunner:
         model.load_state_dict(state["model"])
         self.model = model.to(self.device).eval()
 
-        calib = _calibration_from_metrics(state.get("dev_metrics")) or _calibration_from_sidecar(path)
-        if calib is None:
-            log.warning("%s: no calibration found; using identity calibration and default thresholds", path)
-            calib = ((1.0, 0.0), dict(DEFAULT_THRESHOLDS))
-        self.calibration, self.thresholds = calib
+        self.calibration, self.thresholds = load_calibration(path, state)
 
         rng = np.random.default_rng(0)
         for i in range(warmup_batches):
@@ -120,6 +116,19 @@ class TorchRunner:
                                                     enabled=self.dtype is not None):
             logits = self.model(x)
         return self._score_from_logits(logits.float()).cpu().numpy()
+
+
+def load_calibration(checkpoint_path: str | Path, state: dict) -> tuple[tuple[float, float], dict[str, float]]:
+    """``((a, b), thresholds)`` for a loaded checkpoint dict, by the TorchRunner lookup order (docstring above).
+
+    Shared with ``callerid.export`` so an ONNX sidecar carries exactly what the torch runner would have used.
+    """
+    path = Path(checkpoint_path)
+    calib = _calibration_from_metrics(state.get("dev_metrics")) or _calibration_from_sidecar(path)
+    if calib is None:
+        log.warning("%s: no calibration found; using identity calibration and default thresholds", path)
+        calib = ((1.0, 0.0), dict(DEFAULT_THRESHOLDS))
+    return calib
 
 
 def _resolve_dtype(torch: Any, dtype: str | Any | None) -> Any | None:

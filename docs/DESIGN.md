@@ -110,6 +110,7 @@ class ModelRunner(Protocol):
     calibration: tuple[float, float]; thresholds: dict             # {"synthetic": float, "uncertain": float} on calibrated p
 class DummyRunner(ModelRunner)      # deterministic, CPU, for tests and the bench harness without a checkpoint
 class TorchRunner(ModelRunner)      # loads a checkpoint via callerid.models.ssl_cm, bf16 autocast, inference_mode, warm-up
+class OnnxRunner(ModelRunner)       # onnx_runner.py: onnxruntime CPU over a callerid.export file (fp32 or int8) and its sidecar
 # stream.py: per-stream ring buffer, 4.0 s window / 1.0 s hop, silence floor, mu-law LUT decode, 8k->16k resample_poly
 # twilio.py: parse Twilio Media Streams JSON (connected/start/media/stop; sequenceNumber is a string; frame size not assumed); score only track "inbound"
 # app.py: FastAPI; /ws/twilio, /ws/pcm (binary s16le 16 kHz), /healthz; one asyncio.Queue, one inference task, micro-batch <= 16, drop-oldest per stream
@@ -124,6 +125,25 @@ class TorchRunner(ModelRunner)      # loads a checkpoint via callerid.models.ssl
 # bench/latency_offline.py: L1 with CUDA events (200 warm-up, 2000 timed, 3 fresh processes), p50/p95/p99
 # bench/gpu_state.py: NVML clocks/temp/power snapshot (as in EdgeBench)
 ```
+
+## `callerid.export` (ONNX)
+```python
+# onnx_export.py
+def export_onnx(model: SSLAASIST, path, window_samples: int = 64000, opset: int = 17, dynamo: bool = False,
+                dynamic_time: bool = False, meta: dict | None = None) -> Path   # fp32 wave[batch, T] -> logits[batch, 2]
+def export_checkpoint(checkpoint_path, out_path, **kw) -> Path   # torch.load -> SSLAASIST -> export_onnx, sidecar filled from the checkpoint
+def quantize_int8(onnx_path, out_path=None) -> Path              # ORT quantize_dynamic, QUInt8 weights on MatMul/Gemm; default <stem>.int8.onnx
+def parity(torch_scores, onnx_scores, labels=None, max_abs_tol=0.05) -> dict
+#   {"n", "max_abs_diff", "mean_abs_diff", "pass", + with labels: "eer_torch", "eer_onnx", "eer_match_2dp"}
+# serve/onnx_runner.py
+class OnnxRunner(ModelRunner)   # onnxruntime CPU; name "<run>@<sha8>+onnx" or "+onnx-int8"; no torch import
+```
+- Batch is a dynamic axis; time is fixed at `window_samples` (what Qualcomm AI Hub compiles best; `dynamic_time=True` for ORT-only use). Input `wave`, output `logits`, same index convention as the model.
+- Exporter: the TorchScript exporter by default, which keeps opset 17; `dynamo=True` tries the torch.export-based one (writes opset 18) and falls back to TorchScript when it raises. `onnxscript` is needed for the dynamo path and is not in the `export` extra.
+- Sidecar `<path>.onnx.json`, written by every export and copied by `quantize_int8`: `run, front_end, window_samples, opset, exporter, git_sha, calibration [a, b], thresholds {synthetic, uncertain}, int8`. Calibration and thresholds come from the checkpoint by the same lookup TorchRunner uses (`model_runner.load_calibration`), so an ONNX file is served without its checkpoint.
+- Parity gate (fp32 export vs torch, raw scores): |diff| < 0.05 on every utterance and EER equal to 2 dp when labels are given. int8 is reported, not gated.
+- CLI: `python scripts/export_onnx.py --checkpoint checkpoints/<run>/best.pt --out export/<run>.onnx [--int8] [--parity 64]` prints the parity JSON and exits 1 if fp32 parity fails. Serve: `python -m callerid.serve.app --onnx export/<run>.int8.onnx [--threads 4]` (mutually exclusive with `--checkpoint` / `--dummy`).
+- Install: `pip install -e ".[export]"` (`onnx`, `onnxruntime`).
 
 ## `results/results.csv`
 Single source of truth; `callerid/report/results.py` has `append_rows(path, rows: list[dict])` and the exact column list:

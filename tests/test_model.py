@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import torch
 import torch.nn.functional as F
-from transformers import Wav2Vec2Config, WavLMConfig
+from conftest import tiny_model
 
 from callerid.models import (
     AASIST_DEFAULTS,
@@ -20,29 +20,6 @@ from callerid.models import (
 AASIST_REF = Path(os.environ.get("AASIST_REF", "~/src/aasist")).expanduser()
 AASIST_WEIGHTS = AASIST_REF / "models" / "weights" / "AASIST.pth"
 AASIST_CONF = AASIST_REF / "config" / "AASIST.conf"
-
-
-def tiny_config(kind: str = "wavlm"):
-    common = dict(
-        hidden_size=32,
-        num_hidden_layers=2,
-        num_attention_heads=2,
-        intermediate_size=64,
-        conv_dim=(16,) * 7,
-        num_conv_pos_embeddings=16,
-        num_conv_pos_embedding_groups=2,
-        layerdrop=0.0,
-        apply_spec_augment=False,
-        vocab_size=32,
-    )
-    if kind == "wavlm":
-        return WavLMConfig(num_buckets=32, max_bucket_distance=80, **common)
-    return Wav2Vec2Config(**common)
-
-
-def tiny_model(kind: str = "wavlm", **kwargs) -> SSLAASIST:
-    torch.manual_seed(0)
-    return SSLAASIST.from_ssl_config(tiny_config(kind), **kwargs)
 
 
 def n_params(module: torch.nn.Module) -> int:
