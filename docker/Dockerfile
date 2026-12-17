@@ -9,6 +9,12 @@ RUN pip install --no-cache-dir --no-deps "transformers>=5.27,<5.28" \
       "fastapi>=0.168,<0.169" "uvicorn[standard]>=0.56,<0.57" "websockets>=17,<18" httpx \
       nvidia-ml-py pytest pytest-asyncio ruff \
  && python -c "import torch, transformers; print(torch.__version__, transformers.__version__)"
+# ONNX export/parity and TensorRT FP16. ModelOpt AutoCast (in the NGC image) needs its [onnx] extra; that extra pins
+# onnxruntime-gpu and cupy for CUDA 12, so the CPU onnxruntime and the pure-Python parts are installed instead. Kept in
+# its own layer and checked against the NGC torch/numpy so pip cannot have replaced them.
+RUN pip install --no-cache-dir "onnx~=1.21.0" "onnxruntime>=1.18" "onnx-graphsurgeon>=0.6.1" "onnxslim>=0.1.76" \
+      lief ml_dtypes cppimport "onnxconverter-common~=1.16.0" onnxscript "polygraphy>=0.53.4" \
+ && python -c "import torch, numpy, onnx, onnxruntime, tensorrt, modelopt.onnx.autocast; print(torch.__version__, numpy.__version__, onnx.__version__, onnxruntime.__version__, tensorrt.__version__)"
 # Deliberately not installed: torchaudio (codec APIs removed, ABI risk vs the NGC torch), fairseq (archived), pydub (needs audioop).
 WORKDIR /workspace/callerid-ai
 ENV PYTHONPATH=/workspace/callerid-ai CALLERID_DATA=/data/asvspoof HF_HOME=/root/.cache/huggingface
