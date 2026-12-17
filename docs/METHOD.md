@@ -106,6 +106,23 @@ scope `L1-offline` in `results.csv`) are taken back to back and show the boosted
 single-call latency should pin the GPU to its maximum-performance state (NVIDIA Control Panel, or `nvidia-smi -lgc` with
 administrator rights); this machine left clocks unlocked and every row says so (`clocks_locked = False`).
 
+## Export
+
+`scripts/export_onnx.py` exports a checkpoint to ONNX (fixed 4 s input, dynamic batch) and quantises it to int8 with
+ONNX Runtime dynamic quantisation. Parity is checked on 800 labelled 2019 LA eval utterances
+(half bona fide, seed 0) for R1 (`results.csv`, subset `export_parity`):
+
+| File | Max abs score diff vs torch | Mean abs diff | EER % torch / ONNX | Gate |
+|---|---|---|---|---|
+| fp32 | 8.5e-05 | 2.6e-06 | 1.50 / 1.50 | pass |
+| int8 | 7.59 | 0.22 | 1.50 / 1.50 | fail |
+
+The int8 file keeps the EER on this sample but fails the per-utterance gate (every |diff| < 0.05): most scores move by
+a fraction of a logit and a few by several, so a threshold calibrated on the fp32 model is not transferable. Serve int8
+only with its own dev calibration. On one Ryzen 7 7700 with 4 ONNX Runtime threads a single 4 s window takes
+134 ms (fp32) and 108 ms (int8) at p50, so one CPU process keeps up
+with a handful of calls at a 1 s hop.
+
 ## Deviations from the brief, found on the machine
 
 - The WSL distro is Ubuntu 26.04 (`Ubuntu`), not 24.04; no effect on the method.
