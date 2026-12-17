@@ -11,9 +11,15 @@ A countermeasure (CM) scores a 4-second audio window; higher means more likely b
 |---|---|---|---|---|
 | ASVspoof 2019 LA (ODC-By) | pipeline gate, fast iteration, front-end control | 2,580 bona / 22,800 spoof, A01–A06 | 2,548 / 22,296, A01–A06 | 7,355 / 63,882, A07–A19 (11 truly unseen) |
 | ASVspoof 5 Track 1 (ODC-By) | headline | 182,357 (18,797 bona), A01–A08 | 140,950, A09–A16 | 680,774, A17–A32, codecs C00–C11 |
+| ASVspoof 2021 LA eval (keys: asvspoof.org) | the only audio sent over real telephone channels | – | – | 14,816 / 133,360 eval-phase trials, A07–A19, conditions LA-C1–C7 |
 
 Counts as verified on this machine are in `results/env/data.json`. ASVspoof 5 eval is the only set with codec
 conditions; C08–C11 (Opus-NB, AMR-NB, Speex-NB, simulated PSTN) are the narrowband "phone group" in every table.
+ASVspoof 2021 LA is opt-in (`bash scripts/fetch_data.sh la21`: Zenodo 4837263 `ASVspoof2021_LA_eval.tar.gz`,
+7,763,666,128 B, md5 2abee34d8b0b91159555fc4f016e4562, plus `LA-keys-full.tar.gz`, 21,235,082 B,
+md5 f052cc2ed276745afa3b5198665d3b26). Only its official eval-phase trials are scored. Its transmission
+conditions are grouped into codec types the telephony augmentation imitates (LA-C2 a-law, LA-C5 μ-law, LA-C6 GSM)
+and types it never saw (LA-C3 real PSTN/VoIP, LA-C4 G.722, LA-C7 Opus).
 
 <!-- BEGIN:data_check -->
 <!-- END:data_check -->

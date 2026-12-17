@@ -5,7 +5,18 @@
 # before the next starts, so peak disk is ~2x one archive. The WSL disk grows on the Windows
 # drive, so free space is checked on /mnt/c and the script waits when it is low.
 # Run inside tmux:  tmux new -d -s fetch 'bash scripts/fetch_data.sh'
+#
+# Opt-in extra target, never run by default:
+#   bash scripts/fetch_data.sh la21   ASVspoof 2021 LA eval (audio from Zenodo + keys from
+#                                     asvspoof.org) into $DATA/2021; ~7.8 GB, evaluation only.
+# Run it after the default download has finished: both share the raw/ and done/ directories and
+# compete for the same bandwidth.
 set -uo pipefail
+TARGET="${1:-asvspoof}"
+case "$TARGET" in
+  asvspoof|la21) ;;
+  *) echo "usage: $0 [asvspoof|la21]" >&2; exit 2 ;;
+esac
 DATA="${DATA:-$HOME/data/asvspoof}"
 HOST_DRIVE="${HOST_DRIVE:-/mnt/c}"
 RAW="$DATA/raw"; DONE="$DATA/done"; LOG="$DATA/fetch.log"
@@ -25,6 +36,7 @@ extract_2019() {
   if command -v unzip >/dev/null; then unzip -q "$ARCHIVE" -d "$DATA/2019"; else python3 -m zipfile -e "$ARCHIVE" "$DATA/2019"; fi
 }
 extract_5() { tar -xf "$ARCHIVE" -C "$DATA/5"; }
+extract_2021() { mkdir -p "$DATA/2021" && tar -xzf "$ARCHIVE" -C "$DATA/2021"; }
 
 # fetch NAME URL SIZE_BYTES MD5 EXTRACT_FN
 fetch() {
@@ -56,6 +68,16 @@ fetch() {
 
 Z19="https://zenodo.org/records/6906306/files"
 Z5="https://zenodo.org/records/14498691/files"
+Z21="https://zenodo.org/records/4837263/files"
+K21="https://www.asvspoof.org/asvspoof2021"
+
+if [ "$TARGET" = la21 ]; then
+  # Keys first: small, and the protocol loader needs them before any audio is usable.
+  fetch LA-keys-full.tar.gz "$K21/LA-keys-full.tar.gz" 21235082 f052cc2ed276745afa3b5198665d3b26 extract_2021 || exit 1
+  fetch ASVspoof2021_LA_eval.tar.gz "$Z21/ASVspoof2021_LA_eval.tar.gz?download=1" 7763666128 2abee34d8b0b91159555fc4f016e4562 extract_2021 || exit 1
+  log "la21 archives processed"
+  exit 0
+fi
 
 fetch LA.zip "$Z19/LA.zip?download=1" 7640952520 30c98f11d8b2bc21f2c257bfd78bb5c5 extract_2019
 fetch ASVspoof5_protocols.tar.gz "$Z5/ASVspoof5_protocols.tar.gz?download=1" 20669392 865d0e894ea9f686f0f37e5ae3ae3616 extract_5

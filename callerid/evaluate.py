@@ -17,9 +17,12 @@ import pandas as pd
 from callerid.config import load_config, run_dirs
 from callerid.data.protocols import load_protocol, load_split_list
 from callerid.eval import bootstrap, calibrate, metrics
-from callerid.eval.breakdown import PHONE_CODECS, breakdown
+from callerid.eval.breakdown import CODEC_GROUPS, PHONE_CODECS, breakdown
 from callerid.report.results import append_rows
 from callerid.score import score_path
+
+# asv5's narrowband phone group; datasets with entries in CODEC_GROUPS (la21) use their own groups.
+DEFAULT_GROUPS = {f"{PHONE_CODECS[0]}-{PHONE_CODECS[-1]}": PHONE_CODECS}
 
 
 def git_sha() -> str:
@@ -74,15 +77,18 @@ def split_scores(df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
     return s[lab == 1], s[lab == 0]
 
 
-def operating_point_rows(df: pd.DataFrame, threshold: float, base: dict) -> list[dict]:
-    """Bona fide false-alarm and spoof miss at the fixed dev threshold, per codec and for the phone group."""
+def operating_point_rows(
+    df: pd.DataFrame, threshold: float, base: dict, codec_groups: dict[str, tuple[str, ...]] | None = None
+) -> list[dict]:
+    """Bona fide false-alarm and spoof miss at the fixed dev threshold, per codec and per codec group."""
     groups = (
         [("overall", df)] + [(c, g) for c, g in df.groupby("codec", sort=True)]
         if df.codec.nunique() > 1
         else [("overall", df)]
     )
     if df.codec.nunique() > 1:
-        groups.append((f"{PHONE_CODECS[0]}-{PHONE_CODECS[-1]}", df[df.codec.isin(PHONE_CODECS)]))
+        for label, codecs in (codec_groups or DEFAULT_GROUPS).items():
+            groups.append((label, df[df.codec.isin(codecs)]))
     rows = []
     for cond, g in groups:
         bona, spoof = split_scores(g)
@@ -164,6 +170,7 @@ def main() -> None:
             continue
         ev = load_scores(cfg, es["dataset"], es["split"])
         base = {**meta, "eval_set": name, "subset": "full"}
+        groups = CODEC_GROUPS.get(es["dataset"], DEFAULT_GROUPS)
         bona, spoof = split_scores(ev)
         llr_b, llr_s = calibrate.apply(a, b, bona), calibrate.apply(a, b, spoof)
         e, _ = metrics.eer(bona, spoof)
@@ -193,7 +200,7 @@ def main() -> None:
                     "n_spoof": len(spoof),
                 }
             )
-        rows += operating_point_rows(ev, thr_syn, base)
+        rows += operating_point_rows(ev, thr_syn, base, groups)
         far, miss = metrics.rates_at(thr_syn, bona, spoof)
         print(
             f"eval {name}: EER {100 * e:.2f}% minDCF {d:.4f} "
@@ -204,15 +211,19 @@ def main() -> None:
         scores_df, proto_df = ev[["utt_id", "score"]], ev.drop(columns="score")
         if ev.codec.nunique() > 1:
             for by in ("codec", "phone_group"):
-                rows += breakdown(scores_df, proto_df, by=by, ci=bool(n_boot), n_boot=n_boot, base=base)
-            phone = ev[ev.codec.isin(PHONE_CODECS)]
-            pb, ps = split_scores(phone)
-            pf, pm = metrics.rates_at(thr_syn, pb, ps)
-            print(
-                f"  phone group C08-C11: EER {100 * metrics.eer(pb, ps)[0]:.2f}% "
-                f"minDCF {metrics.min_dcf(pb, ps)[0]:.4f} | "
-                f"bona FAR {100 * pf:.2f}% spoof miss {100 * pm:.2f}%"
-            )
+                rows += breakdown(
+                    scores_df, proto_df, by=by, ci=bool(n_boot), n_boot=n_boot, base=base, codec_groups=groups
+                )
+            for label, codecs in groups.items():
+                pb, ps = split_scores(ev[ev.codec.isin(codecs)])
+                if not len(pb) or not len(ps):
+                    continue
+                pf, pm = metrics.rates_at(thr_syn, pb, ps)
+                print(
+                    f"  {label}: EER {100 * metrics.eer(pb, ps)[0]:.2f}% "
+                    f"minDCF {metrics.min_dcf(pb, ps)[0]:.4f} | "
+                    f"bona FAR {100 * pf:.2f}% spoof miss {100 * pm:.2f}%"
+                )
         if (ev.attack != "-").any():
             rows += breakdown(scores_df, proto_df, by="attack", ci=False, base=base)
     append_rows(dirs["results"] / "results.csv", rows)

@@ -1,6 +1,6 @@
-"""Protocol readers for ASVspoof 2019 LA and ASVspoof 5 Track 1.
+"""Protocol readers for ASVspoof 2019 LA, ASVspoof 2021 LA (eval only) and ASVspoof 5 Track 1.
 
-Both datasets are normalised to one DataFrame schema (``COLUMNS``) so the rest of the
+All datasets are normalised to one DataFrame schema (``COLUMNS``) so the rest of the
 code never looks at the raw protocol formats. Audio is addressed by absolute FLAC path.
 """
 
@@ -13,7 +13,7 @@ from typing import Literal
 
 import pandas as pd
 
-Dataset = Literal["la19", "asv5"]
+Dataset = Literal["la19", "la21", "asv5"]
 Split = Literal["train", "dev", "eval"]
 
 COLUMNS = ["utt_id", "path", "key", "label", "attack", "codec", "codec_q", "speaker", "gender", "split", "dataset"]
@@ -61,6 +61,13 @@ LAYOUT: dict[str, Layout] = {
         },
         audio_dirs={"train": "5/flac_T", "dev": "5/flac_D", "eval": "5/flac_E_eval"},
     ),
+    # Evaluation-only: the eval audio is on Zenodo, the keys come separately from asvspoof.org.
+    # Both archives are extracted into 2021/ by `scripts/fetch_data.sh la21`.
+    "la21": Layout(
+        protocol_dirs=("2021/keys/LA/CM",),
+        protocol_files={"eval": "trial_metadata.txt"},
+        audio_dirs={"eval": "2021/ASVspoof2021_LA_eval/flac"},
+    ),
 }
 
 # ASVspoof 5 metadata columns as observed in the Zenodo release (10 whitespace-separated fields):
@@ -81,6 +88,27 @@ ASV5_FIELDS = (
     "TMP",
 )
 ASV5_MIN_FIELDS = 9
+
+# ASVspoof 2021 LA keys (keys/LA/CM/trial_metadata.txt in LA-keys-full.tar.gz), 8 fields:
+#   speaker utt codec transmission attack key trim subset
+# e.g. `LA_0009 LA_E_9332881 alaw ita_tx A07 spoof notrim eval`. This is the only set in the project
+# whose audio went through real telephone channels, so its codec names are mapped to the challenge's
+# transmission conditions LA-C1..LA-C7 and stored in ``codec``: the per-codec breakdown then works
+# unchanged. The transmission site (ita_tx, loc_tx, mad_tx, sin_tx, or "-" for LA-C1) goes in
+# ``codec_q``. The last field assigns each trial to a challenge phase: "eval" (the trials the official
+# 2021 LA results are computed on), "progress" (the leaderboard phase) and "hidden" (the
+# non-speech-trimmed hidden track). Only the "eval" phase is loaded.
+LA21_CONDITIONS = {
+    "none": "LA-C1",
+    "alaw": "LA-C2",
+    "pstn": "LA-C3",
+    "g722": "LA-C4",
+    "ulaw": "LA-C5",
+    "gsm": "LA-C6",
+    "opus": "LA-C7",
+}
+LA21_FIELDS = 8
+LA21_PHASE = "eval"
 
 
 def data_root(root: Path | str | None = None) -> Path:
@@ -108,7 +136,7 @@ def audio_dir(dataset: Dataset, split: Split, root: Path | str | None = None) ->
 def load_protocol(dataset: Dataset, split: Split, root: Path | str | None = None) -> pd.DataFrame:
     path = protocol_path(dataset, split, root)
     lines = path.read_text(encoding="utf-8").splitlines()
-    parse = _parse_la19 if dataset == "la19" else _parse_asv5
+    parse = {"la19": _parse_la19, "la21": _parse_la21, "asv5": _parse_asv5}[dataset]
     df = parse(lines)
     flac_dir = audio_dir(dataset, split, root)
     df["path"] = [str(flac_dir / f"{u}.flac") for u in df["utt_id"]]
@@ -163,6 +191,28 @@ def _parse_asv5(lines: list[str]) -> pd.DataFrame:
         if codec in ("-", ""):
             codec = "C00"
         rows.append((utt_id, key, attack, codec, codec_q or "-", speaker, gender or "-"))
+    return _frame(rows)
+
+
+def _parse_la21(lines: list[str]) -> pd.DataFrame:
+    # Every row is validated, including the progress/hidden ones that are then dropped, so a truncated
+    # or foreign keys file fails loudly instead of yielding a silently smaller eval set.
+    rows = []
+    for lineno, line in enumerate(lines, 1):
+        fields = line.split()
+        if not fields:
+            continue
+        if len(fields) != LA21_FIELDS:
+            raise ValueError(f"la21 protocol line {lineno}: expected {LA21_FIELDS} fields, got {len(fields)}: {line!r}")
+        speaker, utt_id, codec, transmission, attack, key, _trim, phase = fields
+        _check_key(key, lineno, line)
+        if codec not in LA21_CONDITIONS:
+            raise ValueError(f"la21 protocol line {lineno}: unknown codec {codec!r}: {line!r}")
+        if phase != LA21_PHASE:
+            continue
+        if attack == "bonafide":
+            attack = "-"
+        rows.append((utt_id, key, attack, LA21_CONDITIONS[codec], transmission, speaker, "-"))
     return _frame(rows)
 
 
