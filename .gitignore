@@ -11,3 +11,6 @@ results/raw/
 *.engine
 .venv/
 pull.log
+
+# TensorBoard event files are large binaries rewritten on every step
+results/logs/**/events.out.tfevents.*
