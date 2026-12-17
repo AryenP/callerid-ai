@@ -305,6 +305,7 @@ def run_ttd(
 
 def main(argv: list[str] | None = None) -> None:
     from callerid.config import load_config, run_dirs
+    from callerid.data.mix import train_set_specs
     from callerid.data.protocols import load_protocol
 
     p = argparse.ArgumentParser(description="offline time-to-detection over spliced eval calls")
@@ -337,9 +338,9 @@ def main(argv: list[str] | None = None) -> None:
         args.checkpoint = str(dirs["checkpoints"] / "best.pt")
     dataset = args.dataset or cfg["eval_sets"][0]["dataset"]
     df = load_protocol(dataset, args.split)
-    train = cfg.get("train") or {}
-    train_sets = [d for d in [train.get("dataset"), *train.get("extra", [])] if d]
-    attacks = unseen_attacks(df, [load_protocol(d, "train") for d in train_sets])
+    # Attack ids are only comparable within one corpus (both number theirs from A01).
+    specs = train_set_specs(cfg) if ("train" in cfg or "train_sets" in cfg) else []
+    attacks = unseen_attacks(df, [load_protocol(s.dataset, s.split) for s in specs if s.dataset == dataset])
     print(f"{dataset}/{args.split}: unseen attacks {', '.join(attacks) or 'none'}")
     plans = plan_calls(df, attacks, args.spoof_calls, args.bona_calls, args.seed)
 

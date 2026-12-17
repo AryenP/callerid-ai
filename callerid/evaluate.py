@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from callerid.config import load_config, run_dirs
+from callerid.data.mix import train_set_label
 from callerid.data.protocols import load_protocol, load_split_list
 from callerid.eval import bootstrap, calibrate, metrics
 from callerid.eval.breakdown import CODEC_GROUPS, PHONE_CODECS, breakdown
@@ -41,12 +42,11 @@ def aug_label(cfg: dict) -> str:
 
 
 def run_meta(cfg: dict) -> dict:
-    train = cfg.get("train")
     return {
         "run": cfg["run"],
         "model": cfg.get("model", "ssl_aasist"),
         "front_end": "sinc" if cfg.get("model") == "aasist_original" else cfg.get("front_end", "sinc"),
-        "train_set": "+".join([train["dataset"], *train.get("extra", [])]) if train else "released_weights",
+        "train_set": train_set_label(cfg) if ("train" in cfg or "train_sets" in cfg) else "released_weights",
         "aug": aug_label(cfg),
         "gpu": "RTX 4070",
         "clocks_locked": "no",

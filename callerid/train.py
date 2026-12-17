@@ -21,6 +21,7 @@ from torch.utils.data import DataLoader, RandomSampler
 from callerid.aug.telephony import build_augment
 from callerid.config import load_config, run_dirs
 from callerid.data.dataset import BalancedEpochSampler, CMDataset
+from callerid.data.mix import DatasetMixSampler, load_train_sets, set_weights, train_set_specs
 from callerid.data.protocols import load_protocol, load_split_list
 from callerid.eval.metrics import eer, min_dcf
 from callerid.models.ssl_cm import SSLAASIST, score_from_logits
@@ -39,9 +40,7 @@ def git_sha() -> str:
 
 
 def build_train_df(cfg: dict) -> pd.DataFrame:
-    parts = [load_protocol(cfg["train"]["dataset"], "train")]
-    parts += [load_protocol(ds, "train") for ds in cfg["train"].get("extra", [])]
-    return pd.concat(parts, ignore_index=True)
+    return load_train_sets(train_set_specs(cfg))
 
 
 def build_select_df(cfg: dict) -> pd.DataFrame:
@@ -53,10 +52,19 @@ def build_select_df(cfg: dict) -> pd.DataFrame:
     return df
 
 
-def make_train_loader(cfg: dict, df: pd.DataFrame) -> tuple[DataLoader, BalancedEpochSampler | None]:
+def make_train_loader(
+    cfg: dict, df: pd.DataFrame
+) -> tuple[DataLoader, BalancedEpochSampler | DatasetMixSampler | None]:
+    """The second value is the sampler to call ``set_epoch`` on, or None for the plain random sampler."""
     opt, ld = cfg["optim"], cfg["loader"]
     ds = CMDataset(df, "train", cfg["crop_samples"], augment=build_augment(cfg.get("aug")), seed=cfg["seed"])
-    sampler = BalancedEpochSampler(df, opt["n_per_epoch"], cfg["seed"]) if opt["balanced"] else None
+    weights = set_weights(train_set_specs(cfg))
+    if weights is not None:
+        sampler = DatasetMixSampler(df, weights, opt["n_per_epoch"], cfg["seed"], balanced=opt["balanced"])
+    elif opt["balanced"]:
+        sampler = BalancedEpochSampler(df, opt["n_per_epoch"], cfg["seed"])
+    else:
+        sampler = None
     if sampler is None:
         gen = torch.Generator().manual_seed(cfg["seed"])
         sampler = RandomSampler(ds, replacement=False, num_samples=min(opt["n_per_epoch"], len(ds)), generator=gen)
@@ -148,6 +156,8 @@ def main() -> None:
     sel_df = build_select_df(cfg)
     train_loader, sampler = make_train_loader(cfg, train_df)
     sel_loader = make_score_loader(sel_df, cfg["score_samples"], 64, cfg["loader"]["num_workers"])
+    for name, part in train_df.groupby(train_df.dataset + "/" + train_df.split, sort=True):
+        print(f"train set {name}: {len(part)} utts ({int(part.label.sum())} bona fide)")
     print(
         f"train: {len(train_df)} utts ({int(train_df.label.sum())} bona fide); select: {len(sel_df)} utts; "
         f"{len(train_loader)} steps/epoch at batch {opt_cfg['batch_size']}"
