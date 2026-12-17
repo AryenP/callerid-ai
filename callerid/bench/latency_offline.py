@@ -60,8 +60,12 @@ def time_config(runner: ModelRunner, batch: int, samples: int, warmup: int, time
 def build_runner(args: argparse.Namespace) -> ModelRunner:
     if args.dummy:
         return DummyRunner()
+    if getattr(args, "onnx", None):
+        from callerid.serve.onnx_runner import OnnxRunner
+
+        return OnnxRunner(args.onnx, threads=args.threads, max_batch=max(args.batch))
     if not args.checkpoint:
-        raise SystemExit("--checkpoint is required unless --dummy is given")
+        raise SystemExit("one of --checkpoint, --onnx or --dummy is required")
     from callerid.serve.model_runner import TorchRunner
 
     return TorchRunner(args.checkpoint, device=args.device, dtype=args.dtype, max_batch=max(args.batch))
@@ -70,8 +74,9 @@ def build_runner(args: argparse.Namespace) -> ModelRunner:
 def run_once(args: argparse.Namespace) -> dict:
     runner = build_runner(args)
     configs = [time_config(runner, b, s, args.warmup, args.timed) for b in args.batch for s in args.samples]
-    return {"model": runner.name, "device": args.device if not args.dummy else "cpu", "dtype": args.dtype,
-            "configs": configs}
+    cpu = args.dummy or getattr(args, "onnx", None)
+    return {"model": runner.name, "device": "cpu" if cpu else args.device,
+            "dtype": ("onnx" if getattr(args, "onnx", None) else args.dtype), "configs": configs}
 
 
 def _without(argv: list[str], flags_with_value: set[str]) -> list[str]:
@@ -114,6 +119,8 @@ def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="offline model latency (L1)")
     p.add_argument("--checkpoint")
     p.add_argument("--dummy", action="store_true")
+    p.add_argument("--onnx", help="ONNX file from scripts/export_onnx.py, timed on CPU with ONNX Runtime")
+    p.add_argument("--threads", type=int, default=4, help="ONNX Runtime intra-op threads for --onnx")
     p.add_argument("--device", default="cuda")
     p.add_argument("--dtype", default="bf16", choices=["bf16", "fp16", "fp32"])
     p.add_argument("--batch", type=int, nargs="+", default=[1, 16])

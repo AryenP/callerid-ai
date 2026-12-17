@@ -169,7 +169,7 @@ def parity(torch_scores: np.ndarray, onnx_scores: np.ndarray, labels: np.ndarray
     """Per-utterance score agreement and, with labels (1 = bona fide, 0 = spoof), EER agreement to 2 decimals.
 
     ``pass`` is the brief's gate: every |torch - onnx| < ``max_abs_tol`` and, when labels are given, equal EERs
-    after rounding to 2 dp.
+    after rounding the percentage to 2 dp (``eer_*`` themselves stay fractions).
     """
     t = np.asarray(torch_scores, dtype=np.float64).ravel()
     o = np.asarray(onnx_scores, dtype=np.float64).ravel()
@@ -191,7 +191,7 @@ def parity(torch_scores: np.ndarray, onnx_scores: np.ndarray, labels: np.ndarray
             raise ValueError("labels must contain both classes for an EER")
         out["eer_torch"] = eer(t[bona], t[spoof])[0]
         out["eer_onnx"] = eer(o[bona], o[spoof])[0]
-        out["eer_match_2dp"] = round(out["eer_torch"], 2) == round(out["eer_onnx"], 2)
+        out["eer_match_2dp"] = round(100 * out["eer_torch"], 2) == round(100 * out["eer_onnx"], 2)  # EER in %
         ok = ok and out["eer_match_2dp"]
     out["pass"] = ok
     return out

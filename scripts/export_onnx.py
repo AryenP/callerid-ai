@@ -27,6 +27,23 @@ def random_windows(n: int, window_samples: int, seed: int = 0) -> np.ndarray:
     return rng.standard_normal((n, window_samples), dtype=np.float32) * 0.1
 
 
+def labelled_windows(dataset: str, split: str, n: int, window_samples: int, seed: int = 0
+                     ) -> tuple[np.ndarray, np.ndarray]:
+    """``n`` utterances (half bona fide, half spoof, seeded) as first-``window_samples`` windows, repeat-padded like
+    scoring; labels 1 = bona fide. Needs the dataset under ``CALLERID_DATA``."""
+    from callerid.data.dataset import read_wave, repeat_pad
+    from callerid.data.protocols import load_protocol
+
+    df = load_protocol(dataset, split)
+    half = n // 2
+    picked = [df[df["key"] == "bonafide"].sample(half, random_state=seed),
+              df[df["key"] == "spoof"].sample(n - half, random_state=seed)]
+    rows = [r for part in picked for r in part.itertuples(index=False)]
+    waves = np.stack([repeat_pad(read_wave(r.path), window_samples)[:window_samples] for r in rows]).astype(np.float32)
+    labels = np.array([1 if r.key == "bonafide" else 0 for r in rows])
+    return waves, labels
+
+
 def score_torch(model, waves: np.ndarray, batch: int = 8) -> np.ndarray:
     import torch
 
@@ -50,6 +67,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--int8", action="store_true", help="also write <out stem>.int8.onnx by ORT dynamic quantisation")
     p.add_argument("--parity", type=int, default=64, metavar="N",
                    help="score N random windows (seed 0) through torch and ONNX; 0 skips (default 64)")
+    p.add_argument("--parity-data", metavar="DATASET:SPLIT",
+                   help="use N labelled utterances (half bona fide) from this protocol instead of random windows, "
+                        "and report EER for torch and each ONNX file, e.g. la19:eval")
     p.add_argument("--opset", type=int, default=17)
     p.add_argument("--dynamo", action="store_true", help="try the torch.export-based exporter first")
     p.add_argument("--dynamic-time", action="store_true", help="dynamic time axis (ORT only; AI Hub wants fixed)")
@@ -70,12 +90,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.parity > 0:
         state = torch.load(checkpoint, map_location="cpu", weights_only=False)
         model = model_from_checkpoint(state)
-        waves = random_windows(args.parity, int(state.get("config", {}).get("crop_samples", 64_000)))
+        window = int(state.get("config", {}).get("crop_samples", 64_000))
+        labels = None
+        if args.parity_data:
+            dataset, split = args.parity_data.split(":", 1)
+            waves, labels = labelled_windows(dataset, split, args.parity, window)
+            report["parity_data"] = {"dataset": dataset, "split": split, "n": len(labels),
+                                     "n_bona": int(labels.sum())}
+        else:
+            waves = random_windows(args.parity, window)
         ref = score_torch(model, waves)
-        report["fp32"] = parity(ref, score_onnx(fp32, waves, args.threads))
+        report["fp32"] = parity(ref, score_onnx(fp32, waves, args.threads), labels)
         ok = report["fp32"]["pass"]
         if args.int8:
-            report["int8"] = parity(ref, score_onnx(report["paths"]["int8"], waves, args.threads))
+            report["int8"] = parity(ref, score_onnx(report["paths"]["int8"], waves, args.threads), labels)
     print(json.dumps(report, indent=2))
     return 0 if ok else 1
 
