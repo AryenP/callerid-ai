@@ -54,8 +54,8 @@ pgd:              ## white-box waveform PGD at the dev 1% FAR threshold: make pg
 ttd:              ## offline time-to-detection, 200 spliced + 200 bona fide calls -> results/raw/ttd_$(RUN).json
 	$(DK) -- python -m callerid.bench.ttd_batch --config configs/$(RUN).yaml
 
-freshtts:         ## fresh-TTS attack set, one system per run in its own venv: make freshtts SYSTEM=chatterbox|f5|qwen3
-	CALLERID_DATA=$${CALLERID_DATA:-$$HOME/data/asvspoof} PYTHONPATH=. $$HOME/venvs/tts-$(SYSTEM)/bin/python \
+freshtts:         ## fresh-TTS set, one system per run: make freshtts SYSTEM=f5tts_v1 VENV=f5 (venvs in SYSTEMS.md)
+	CALLERID_DATA=$${CALLERID_DATA:-$$HOME/data/asvspoof} PYTHONPATH=. $$HOME/venvs/tts-$(VENV)/bin/python \
 		-m callerid.freshtts.build_set --system $(SYSTEM) --corpus asv5 --split eval --n 500
 
 serve:            ## WebSocket service on :8000 with the headline checkpoint
