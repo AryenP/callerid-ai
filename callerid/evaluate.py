@@ -55,10 +55,15 @@ def run_meta(cfg: dict) -> dict:
 
 
 def load_scores(
-    cfg: dict, dataset: str, split: str, n_samples: int | None = None, subset: str | None = None
+    cfg: dict,
+    dataset: str,
+    split: str,
+    n_samples: int | None = None,
+    subset: str | None = None,
+    crops: int = 1,
 ) -> pd.DataFrame:
     """Protocol rows joined with scores; rows without a score are dropped with a warning."""
-    path = score_path(cfg, dataset, split, n_samples or cfg["score_samples"], subset)
+    path = score_path(cfg, dataset, split, n_samples or cfg["score_samples"], subset, crops)
     if not path.exists():
         raise SystemExit(f"missing {path}; run: make score RUN={cfg['run']} SET={split}")
     proto = load_protocol(dataset, split)
@@ -107,6 +112,7 @@ def main() -> None:
     ap.add_argument("--config", required=True)
     ap.add_argument("--n-boot", type=int, default=1000)
     ap.add_argument("--no-ci", action="store_true")
+    ap.add_argument("--crops", type=int, default=1, help="read the *_mc<N> scores from score.py --crops N")
     args = ap.parse_args()
     cfg = load_config(args.config)
     dirs = run_dirs(cfg)
@@ -114,7 +120,8 @@ def main() -> None:
     n_boot = 0 if args.no_ci else args.n_boot
 
     dev_cfg = cfg["dev_set"]
-    dev = load_scores(cfg, dev_cfg["dataset"], dev_cfg["split"])
+    dev = load_scores(cfg, dev_cfg["dataset"], dev_cfg["split"], crops=args.crops)
+    subset_name = "full" if args.crops == 1 else f"full_mc{args.crops}"
     bona_d, spoof_d = split_scores(dev)
     a, b = calibrate.fit_llr_calibration(bona_d, spoof_d)
     thr_syn = float(metrics.threshold_at_bona_far(bona_d, 0.01))
@@ -125,7 +132,7 @@ def main() -> None:
     dev_base = {
         **meta,
         "eval_set": dev_name,
-        "subset": "full",
+        "subset": subset_name,
         "condition": "overall",
         "n_bona": len(bona_d),
         "n_spoof": len(spoof_d),
@@ -161,15 +168,17 @@ def main() -> None:
         "commit": meta["commit"],
     }
     dirs["checkpoints"].mkdir(parents=True, exist_ok=True)
-    Path(str(dirs["checkpoints"] / "best.pt") + ".calib.json").write_text(json.dumps(calib, indent=1))
+    if args.crops == 1:
+        # The service scores single 4 s windows, so only single-crop calibration may become its sidecar.
+        Path(str(dirs["checkpoints"] / "best.pt") + ".calib.json").write_text(json.dumps(calib, indent=1))
 
     for es in cfg.get("eval_sets", []):
         name = f"{es['dataset']}_{es['split']}"
-        if not score_path(cfg, es["dataset"], es["split"], cfg["score_samples"], None).exists():
+        if not score_path(cfg, es["dataset"], es["split"], cfg["score_samples"], None, args.crops).exists():
             print(f"skipping {name}: not scored yet")
             continue
-        ev = load_scores(cfg, es["dataset"], es["split"])
-        base = {**meta, "eval_set": name, "subset": "full"}
+        ev = load_scores(cfg, es["dataset"], es["split"], crops=args.crops)
+        base = {**meta, "eval_set": name, "subset": subset_name}
         groups = CODEC_GROUPS.get(es["dataset"], DEFAULT_GROUPS)
         bona, spoof = split_scores(ev)
         llr_b, llr_s = calibrate.apply(a, b, bona), calibrate.apply(a, b, spoof)
