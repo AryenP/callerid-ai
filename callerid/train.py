@@ -18,6 +18,7 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, RandomSampler
 
+from callerid.adversarial import pgd_augment
 from callerid.aug.telephony import build_augment
 from callerid.config import load_config, run_dirs
 from callerid.data.dataset import BalancedEpochSampler, CMDataset
@@ -171,6 +172,11 @@ def main() -> None:
     ).to(device)
     if cfg.get("gradient_checkpointing"):
         model.gradient_checkpointing = True
+    if cfg.get("init_from"):
+        # Fine-tuning: weights only; optimizer, schedule and epoch count start fresh (resume from last.pt still wins).
+        model.load_state_dict(torch.load(cfg["init_from"], map_location=device, weights_only=False)["model"])
+        print(f"initialised from {cfg['init_from']}")
+    adv = cfg.get("adv")
     n_params = sum(p.numel() for p in model.parameters())
     print(
         f"model: {cfg['front_end']} + AASIST, {n_params / 1e6:.1f}M params, "
@@ -236,6 +242,9 @@ def main() -> None:
         for i, batch in enumerate(train_loader):
             wave = batch["wave"].to(device, non_blocking=True)
             label = batch["label"].to(device, non_blocking=True)
+            if adv:
+                # Spoof rows only, towards bona fide; eval mode and frozen weights inside, so no gradient leaks.
+                wave = pgd_augment(model, wave, label, adv["eps"], adv.get("steps", 3))
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.type == "cuda"):
                 logits = model(wave)
             loss = F.cross_entropy(logits.float(), label, weight=class_w) / opt_cfg["grad_accum"]

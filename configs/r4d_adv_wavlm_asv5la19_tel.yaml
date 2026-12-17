@@ -1,0 +1,18 @@
+# R4d after one epoch of PGD adversarial fine-tuning (stretch item S8). Pre-registered in docs/METHOD.md before it
+# ran: spoof rows of each batch are replaced by 3-step PGD (eps 0.003) towards bona fide; same data, augmentation,
+# dev and eval sets as R4d. Reported as a robustness/clean-accuracy trade-off row, not eligible as the headline.
+run: r4d_adv_wavlm_asv5la19_tel
+train_sets:
+  - {dataset: asv5, split: train, weight: 0.8}
+  - {dataset: la19, split: train, weight: 0.2}
+select: {dataset: asv5, split: dev, split_list: dev_sel}
+dev_set: {dataset: asv5, split: dev}
+eval_sets: [{dataset: asv5, split: eval}, {dataset: la19, split: eval}]
+aug:
+  telephony: {p: 0.6, bandpass_p: 0.5, codec_weights: {mulaw: 0.35, alaw: 0.25, g726: 0.2, gsm: 0.2},
+              loss_p: 0.5, loss_rate: [0.01, 0.10], burst: [1.0, 3.0], conceal_repeat_p: 0.7, persistent: true}
+  rawboost: {p: 0.5, algo: 5}
+  gain_db: 6.0
+init_from: checkpoints/r4d_wavlm_asv5la19_tel/best.pt
+adv: {eps: 0.003, steps: 3}
+optim: {epochs: 1, warmup_steps: 100}

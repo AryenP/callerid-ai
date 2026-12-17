@@ -43,6 +43,11 @@ can have been informed by eval results.
   each corpus balanced on its own. One run, seed 0, no tuning of the share.
 - **Seed spread:** R4 repeated with seeds 1 and 2 (`configs/r4_wavlm_asv5_tel_s{1,2}.yaml`). The R3 vs R4 phone-group
   comparison is reported with the paired bootstrap CI of the seed-0 pair *and* the range over R4's three seeds.
+- **Adversarial fine-tune** (`configs/r4d_adv_wavlm_asv5la19_tel.yaml`, added 2026-12-17 ~14:05, after the R4d PGD
+  measurement on 2019 LA eval showed 2.3% -> 99-100% spoof miss and before any ASVspoof 5 eval score or any run of
+  this config): one epoch from R4d's best checkpoint with each batch's spoof rows replaced by 3-step PGD at eps 0.003.
+  Reported as a trade-off row: PGD spoof miss at eps 0.001/0.003/0.01 (same 1,000 seeded spoofs, 10 steps) next to
+  clean full-dev and eval minDCF. Not eligible as the headline, whatever its dev numbers.
 - **Test-time multi-crop** (`--crops 3`) is applied to the headline only, and reported as a separate row, never
   substituted for the single-window numbers the service actually produces.
 
