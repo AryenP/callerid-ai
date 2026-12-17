@@ -98,6 +98,14 @@ PyTorch 2.15 NGC build) plus ffmpeg with libavcodec-extra and transformers 5.27.
 `results/env/env.json`. GPU clocks were left unlocked. Every latency number is labelled with its scope (L1 model
 forward, L2 server, L3 end to end) and concurrency.
 
+Latency at one call is a power-state measurement, not a model measurement. One call asks for one 4 s window per second,
+a few percent GPU duty, so the driver holds the RTX 4070 in P8/P5 at roughly 300–420 MHz SM clock (sampled every 200 ms
+with `nvidia-smi` during a 1-call replay) and each window takes about 100 ms. Under load the clocks rise, which is why
+per-window inference gets faster from 1 to 4 calls in Table 5; the offline L1 numbers (`results/raw/latency_offline_*`,
+scope `L1-offline` in `results.csv`) are taken back to back and show the boosted figure. A deployment that cares about
+single-call latency should pin the GPU to its maximum-performance state (NVIDIA Control Panel, or `nvidia-smi -lgc` with
+administrator rights); this machine left clocks unlocked and every row says so (`clocks_locked = False`).
+
 ## Deviations from the brief, found on the machine
 
 - The WSL distro is Ubuntu 26.04 (`Ubuntu`), not 24.04; no effect on the method.
