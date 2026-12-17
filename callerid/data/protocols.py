@@ -13,7 +13,7 @@ from typing import Literal
 
 import pandas as pd
 
-Dataset = Literal["la19", "la21", "asv5"]
+Dataset = Literal["la19", "la21", "asv5", "freshtts"]
 Split = Literal["train", "dev", "eval"]
 
 COLUMNS = ["utt_id", "path", "key", "label", "attack", "codec", "codec_q", "speaker", "gender", "split", "dataset"]
@@ -134,6 +134,11 @@ def audio_dir(dataset: Dataset, split: Split, root: Path | str | None = None) ->
 
 
 def load_protocol(dataset: Dataset, split: Split, root: Path | str | None = None) -> pd.DataFrame:
+    if dataset == "freshtts":
+        # Generated locally by callerid.freshtts.build_set (eval only); its protocols are already in this schema.
+        from callerid.freshtts.protocol import load_protocol as load_freshtts
+
+        return load_freshtts(data_root(root) / "freshtts")
     path = protocol_path(dataset, split, root)
     lines = path.read_text(encoding="utf-8").splitlines()
     parse = {"la19": _parse_la19, "la21": _parse_la21, "asv5": _parse_asv5}[dataset]

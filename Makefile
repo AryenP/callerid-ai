@@ -6,7 +6,7 @@ RUN ?= r4_wavlm_asv5_tel
 SET ?= eval
 CALLS ?= 1 4 16
 
-.PHONY: build shell fetch-data data-check test sanity train score score-mc eval eval-mc pgd ttd serve bench-serve publish-dry report paper aug-demo env lint
+.PHONY: build shell fetch-data data-check test sanity train score score-mc eval eval-mc pgd ttd freshtts serve bench-serve publish-dry report paper aug-demo env lint
 
 build:            ## container image callerid:dev
 	docker build -t callerid:dev -f docker/Dockerfile .
@@ -53,6 +53,10 @@ pgd:              ## white-box waveform PGD at the dev 1% FAR threshold: make pg
 
 ttd:              ## offline time-to-detection, 200 spliced + 200 bona fide calls -> results/raw/ttd_$(RUN).json
 	$(DK) -- python -m callerid.bench.ttd_batch --config configs/$(RUN).yaml
+
+freshtts:         ## fresh-TTS attack set, one system per run in its own venv: make freshtts SYSTEM=chatterbox|f5|qwen3
+	CALLERID_DATA=$${CALLERID_DATA:-$$HOME/data/asvspoof} PYTHONPATH=. $$HOME/venvs/tts-$(SYSTEM)/bin/python \
+		-m callerid.freshtts.build_set --system $(SYSTEM) --corpus asv5 --split eval --n 500
 
 serve:            ## WebSocket service on :8000 with the headline checkpoint
 	$(DK) -p -- python -m callerid.serve.app --checkpoint checkpoints/$(RUN)/best.pt --host 0.0.0.0 --port 8000
