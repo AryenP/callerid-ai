@@ -32,6 +32,20 @@ caller ──► telephony provider ──► <Start><Stream track="inbound_trac
   this as `alert`. Windows below the silence floor (dial tone, hold music, pauses) are not scored.
 - **Consuming it.** The per-turn pipeline attaches the latest `p_synthetic`, `decision` and `alert` to each turn's record,
   so the transcript scorer can use it as a feature and the family alert can say "this voice may be AI-generated".
+- **Getting results back from a one-way stream.** A `<Start><Stream>` socket only carries audio from Twilio, so the
+  service also publishes results on a side channel, any of which the product can use:
+  - `GET /results/{stream_id}` returns `{"stream_id", "active", "latest", "history", "custom"}`: the latest result,
+    the last 32 results and whether the stream is still open; 404 for an unknown stream. Results stay readable for
+    5 minutes after the call ends.
+  - `WS /ws/results` pushes every result from every stream as JSON text, followed by one
+    `{"event": "summary", ...}` message when a call ends; `?stream_id=MZ...` narrows it to one call.
+    Each subscriber has its own bounded queue (oldest dropped when it falls behind), so a slow consumer cannot slow
+    scoring or other subscribers.
+  - `--webhook-url URL` POSTs `{"event": "alert", ...result}` the moment `alert` turns true and
+    `{"event": "summary", "stream_id", "windows_scored", "max_p_ema", "alert_fired", "duration_ms"}` when the
+    stream closes, with a 2 s timeout; failures are logged and counted in `/healthz` and never affect scoring.
+  - Twilio `<Parameter>` values from the `<Stream>` element arrive as `customParameters` and are echoed in every
+    result, the `GET` body and the summary as `"custom"`, so results can be matched to the product's own call id.
 
 ## Storage and privacy
 

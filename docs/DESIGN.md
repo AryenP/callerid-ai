@@ -113,7 +113,13 @@ class TorchRunner(ModelRunner)      # loads a checkpoint via callerid.models.ssl
 # stream.py: per-stream ring buffer, 4.0 s window / 1.0 s hop, silence floor, mu-law LUT decode, 8k->16k resample_poly
 # twilio.py: parse Twilio Media Streams JSON (connected/start/media/stop; sequenceNumber is a string; frame size not assumed); score only track "inbound"
 # app.py: FastAPI; /ws/twilio, /ws/pcm (binary s16le 16 kHz), /healthz; one asyncio.Queue, one inference task, micro-batch <= 16, drop-oldest per stream
-# result JSON: {"stream_id", "window_end_ms", "score", "p_synthetic", "decision": "likely_real|uncertain|likely_synthetic", "model", "latency_ms": {"inference", "server"}}
+#   side channel (Twilio <Start><Stream> is one-way, so results cannot go back on the audio socket):
+#   GET /results/{stream_id} -> {"stream_id", "active", "latest", "history": last history_len (32) results, "custom"?}; 404 unknown; kept retain_s (300 s) after close, at most retain_max (1024) closed streams
+#   WS /ws/results[?stream_id=] -> every result (or one stream's) plus a {"event":"summary"} message at stream close, as JSON text; per-subscriber queue of subscriber_bound (64), drop-oldest, counted in /healthz "subscribers"
+#   --webhook-url -> POST {"event": "alert", ...result} on each alert false->true edge and {"event": "summary", "stream_id", "windows_scored", "max_p_ema", "alert_fired", "duration_ms", "custom"?} at close;
+#                    httpx.AsyncClient, 2 s timeout, fire-and-forget, failures logged and counted in /healthz "webhook"
+# result JSON: {"stream_id", "window_end_ms", "score", "p_synthetic", "decision": "likely_real|uncertain|likely_synthetic", "model", "latency_ms": {"inference", "server"},
+#               "p_ema", "alert", "custom"?}   # custom = Twilio start customParameters, present only when the start message had any
 # bench/replay_client.py: replays audio as Twilio media messages, 20 ms frames on an absolute schedule (loop.time()), N concurrent calls, logs L3 per window
 # bench/latency_offline.py: L1 with CUDA events (200 warm-up, 2000 timed, 3 fresh processes), p50/p95/p99
 # bench/gpu_state.py: NVML clocks/temp/power snapshot (as in EdgeBench)
