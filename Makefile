@@ -6,7 +6,7 @@ RUN ?= r4_wavlm_asv5_tel
 SET ?= eval
 CALLS ?= 1 4 16
 
-.PHONY: build shell fetch-data data-check test sanity train score score-mc eval eval-mc pgd ttd freshtts serve bench-serve publish-dry report paper aug-demo env lint
+.PHONY: build shell fetch-data data-check test sanity train score score-mc eval eval-mc pgd ttd freshtts serve bench-serve layers publish-dry report paper aug-demo env lint
 
 build:            ## container image callerid:dev
 	docker build -t callerid:dev -f docker/Dockerfile .
@@ -67,6 +67,9 @@ bench-serve:      ## L1 offline + L2/L3 replay at $(CALLS) concurrent calls (ser
 
 aug-demo:         ## 6 bona fide 2019 LA clips through the phone channel + spectrogram grid
 	$(DK) -- python scripts/aug_demo.py
+
+layers:           ## learned SSL layer weights per run -> results/raw/layer_weights_<run>.json + results/plots/layer_weights.png
+	$(DK) -- env CUDA_VISIBLE_DEVICES= python -m callerid.report.layers
 
 publish-dry:      ## list what scripts/publish_hf.py would upload for RUN (model repo + Space); uploads need --push
 	$(DK) -- python scripts/publish_hf.py --run $(RUN)
