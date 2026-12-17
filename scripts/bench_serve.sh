@@ -22,8 +22,9 @@ scripts/dk.sh -- python -m callerid.bench.latency_offline --checkpoint "$CKPT" -
   --out "results/raw/latency_offline_$RUN.json" 2>&1 | tail -3
 
 log "starting service"
-tmux kill-session -t serve 2>/dev/null
-tmux new -d -s serve "scripts/dk.sh -p -- python -u -m callerid.serve.app --checkpoint $CKPT --host 0.0.0.0 --port 8000 2>&1 | tee results/logs/serve_bench.log"
+stop_service() { tmux kill-session -t serve 2>/dev/null; docker stop callerid-serve >/dev/null 2>&1; true; }
+stop_service
+tmux new -d -s serve "DK_NAME=callerid-serve scripts/dk.sh -p -- python -u -m callerid.serve.app --checkpoint $CKPT --host 0.0.0.0 --port 8000 2>&1 | tee results/logs/serve_bench.log"
 h=""
 for i in $(seq 1 36); do
   sleep 5
@@ -31,7 +32,7 @@ for i in $(seq 1 36); do
   [ -n "$h" ] && { log "healthy after $((i * 5)) s"; break; }
 done
 if [ -z "$h" ]; then
-  log "service not healthy after 180 s"; tmux kill-session -t serve; exit 1
+  log "service not healthy after 180 s"; stop_service; exit 1
 fi
 
 status=0
@@ -43,6 +44,6 @@ for c in "${CALLS[@]}"; do
   python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print('  L3 p50/p95', d['l3_ms']['p50'], d['l3_ms']['p95'], 'ms; L2', d['l2_server_ms']['p50'], d['l2_server_ms']['p95'], '; L1', d['l1_inference_ms']['p50'], d['l1_inference_ms']['p95'], '; dropped', d['windows_dropped_server'], '; pacing late p95', d['pacing_late_ms']['p95'])" "results/raw/replay_${RUN}_c${c}.json" 2>/dev/null
   sleep 5
 done
-tmux kill-session -t serve 2>/dev/null || true
+stop_service
 log "done (status $status)"
 exit $status
