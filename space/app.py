@@ -34,12 +34,13 @@ if str(_PACKAGE_ROOT) not in sys.path:
 from callerid.aug.telephony import TelephonyAugment  # noqa: E402
 from callerid.serve.model_runner import (  # noqa: E402
     DEFAULT_THRESHOLDS,
-    WINDOW_SAMPLES,
     ModelRunner,
     calibrated_llr,
     decide,
     p_synthetic,
 )
+from callerid.serve.onnx_runner import OnnxRunner  # noqa: E402
+from callerid.serve.sidecar import sidecar_path  # noqa: E402
 
 SAMPLE_RATE = 16_000
 HOP_S = 1.0  # the streaming service's hop
@@ -210,47 +211,20 @@ def plot_rows(rows: list[tuple[float, float, str]], thresholds: dict[str, float]
     return out
 
 
-class SidecarOnnxRunner:
-    """``ModelRunner`` over an ONNX export and its sidecar, scoring exactly as ``callerid.serve.onnx_runner.OnnxRunner``
-    (same name, calibration, thresholds and scores; ``tests/test_space.py`` checks the two agree).
-
-    It exists because ``OnnxRunner`` reads the sidecar through ``callerid.export``, which imports torch for the
-    exporter and would put a torch install on a CPU Space for one JSON read. Unlike ``OnnxRunner`` it refuses a
-    missing or identity calibration: a page that prints a verdict needs the dev operating point.
-    """
-
-    def __init__(self, onnx_path: str | Path, threads: int = 2, max_batch: int = 8):
-        import onnxruntime as ort
-
-        path = Path(onnx_path)
-        sidecar = Path(f"{path}.json")
-        if not sidecar.exists():
-            raise FileNotFoundError(f"{sidecar} not found: the demo needs the export's calibration sidecar")
-        meta: dict[str, Any] = json.loads(sidecar.read_text())
-        a, b = (float(v) for v in meta["calibration"])
-        thresholds = {k: float(v) for k, v in meta["thresholds"].items()}
-        if (a, b) == (1.0, 0.0) and thresholds == DEFAULT_THRESHOLDS:
-            raise ValueError(f"{sidecar} carries the identity calibration and default thresholds, not dev values")
-        self.int8 = bool(meta.get("int8", ".int8." in path.name))
-        run = meta.get("run", path.stem.removesuffix(".int8"))
-        self.name = f"{run}@{str(meta.get('git_sha', 'unknown'))[:8]}+onnx" + ("-int8" if self.int8 else "")
-        self.calibration = (a, b)
-        self.thresholds = thresholds
-        self.window_samples = int(meta.get("window_samples", WINDOW_SAMPLES))
-        self.max_batch = max_batch
-
-        opts = ort.SessionOptions()
-        opts.intra_op_num_threads = threads
-        opts.inter_op_num_threads = 1
-        opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        self.session = ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
-        self.input_name = self.session.get_inputs()[0].name
-
-    def score(self, waves: np.ndarray) -> np.ndarray:
-        x = np.ascontiguousarray(np.atleast_2d(waves), dtype=np.float32)
-        logits = np.concatenate([self.session.run(None, {self.input_name: x[i:i + self.max_batch]})[0]
-                                 for i in range(0, len(x), self.max_batch)])
-        return (logits[:, 1] - logits[:, 0]).astype(np.float32)
+def load_runner(onnx_path: str | Path, threads: int = 2, max_batch: int = 8) -> OnnxRunner:
+    """The serving ``OnnxRunner`` over an export, refusing three things it tolerates with a warning: no sidecar, the
+    identity calibration with default thresholds, and an int8 file without its own ``calibration_int8``. A page that
+    prints a verdict needs the dev operating point of the very graph it runs."""
+    path = Path(onnx_path)
+    sidecar = sidecar_path(path)
+    if not sidecar.exists():
+        raise FileNotFoundError(f"{sidecar} not found: the demo needs the export's calibration sidecar")
+    runner = OnnxRunner(path, threads=threads, max_batch=max_batch)
+    if runner.calibration == (1.0, 0.0) and runner.thresholds == DEFAULT_THRESHOLDS:
+        raise ValueError(f"{sidecar} carries the identity calibration and default thresholds, not dev values")
+    if runner.variant is not None and runner.calibration_key != f"calibration_{runner.variant}":
+        raise ValueError(f"{sidecar} has no calibration_{runner.variant}; the fp32 one does not fit {path.name}")
+    return runner
 
 
 def resolve_model_path(config_path: Path = _HERE / "model.json") -> Path:
@@ -271,8 +245,8 @@ def resolve_model_path(config_path: Path = _HERE / "model.json") -> Path:
 
 
 @lru_cache(maxsize=1)
-def get_runner() -> SidecarOnnxRunner:
-    return SidecarOnnxRunner(resolve_model_path(), threads=int(os.environ.get("CALLERID_THREADS", os.cpu_count() or 2)))
+def get_runner() -> OnnxRunner:
+    return load_runner(resolve_model_path(), threads=int(os.environ.get("CALLERID_THREADS", os.cpu_count() or 2)))
 
 
 def build_demo() -> Any:

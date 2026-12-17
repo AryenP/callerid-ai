@@ -11,9 +11,11 @@ New repos are private unless ``--public``; an existing repo keeps its visibility
 that still has PENDING placeholders unless ``--allow-pending``.
 
 The Space gets a copy of the package modules it imports (``SPACE_MODULES``) rather than a ``pip install`` of the
-repo: those modules need only NumPy and SciPy, the copy is taken from the same commit as the export, and the Space
-builds without network access to GitHub or a torch install. ``model.json`` in the Space pins the model repo commit
-this run uploaded, so a later model push cannot change what an existing Space serves.
+repo: those modules need only NumPy, SciPy and ONNX Runtime, the copy is taken from the same commit as the export, and
+the Space builds without network access to GitHub or a torch install. It scores with the serving ``OnnxRunner``
+itself; ``tests/test_space.py`` imports every listed module from a staged bundle and fails if torch is loaded.
+``model.json`` in the Space pins the model repo commit this run uploaded, so a later model push cannot change what an
+existing Space serves.
 """
 from __future__ import annotations
 
@@ -31,6 +33,8 @@ SPACE_MODULES = (
     "callerid/__init__.py",
     "callerid/serve/__init__.py",
     "callerid/serve/model_runner.py",
+    "callerid/serve/onnx_runner.py",
+    "callerid/serve/sidecar.py",
     "callerid/aug/__init__.py",
     "callerid/aug/ffmpeg_codecs.py",
     "callerid/aug/g711.py",

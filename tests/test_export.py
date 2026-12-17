@@ -2,6 +2,7 @@ import argparse
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from callerid.export import (
     sidecar_path,
 )
 from callerid.models.ssl_cm import score_from_logits
+from callerid.serve import onnx_runner, sidecar
 from callerid.serve.app import build_runner
 from callerid.serve.model_runner import DEFAULT_THRESHOLDS, ModelRunner
 from callerid.serve.onnx_runner import OnnxRunner
@@ -206,6 +208,96 @@ def test_onnx_runner_without_sidecar(exported, tmp_path):
     assert runner.calibration == (1.0, 0.0) and runner.thresholds == DEFAULT_THRESHOLDS
 
 
+def test_sidecar_helpers_are_re_exported_from_the_torch_free_module():
+    assert read_sidecar is sidecar.read_sidecar and sidecar_path is sidecar.sidecar_path
+
+
+def test_onnx_runner_scores_fp32_and_int8_without_torch(exported, tmp_path):
+    _, fp32 = exported
+    int8 = quantize_int8(fp32, tmp_path / "tiny.int8.onnx")
+    probe = ("import sys, numpy as np; from callerid.serve.onnx_runner import OnnxRunner; "
+             f"runners = [OnnxRunner(p, threads=1, warmup_batches=1) for p in ({str(fp32)!r}, {str(int8)!r})]; "
+             f"assert all(r.score(np.zeros((2, {WINDOW}), np.float32)).shape == (2,) for r in runners); "
+             "assert 'torch' not in sys.modules, 'torch was imported'")
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
+    done = subprocess.run([sys.executable, "-c", probe], env=env, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+
+
+def test_onnx_runner_picks_the_calibration_by_suffix(exported, tmp_path, caplog):
+    _, fp32 = exported
+    fp32_pair = {"calibration": [2.0, -1.0], "thresholds": {"synthetic": 0.8, "uncertain": 0.3}}
+    int8_pair = {"calibration_int8": [0.5, 0.25], "thresholds_int8": {"synthetic": 0.9, "uncertain": 0.4}}
+    model = tmp_path / "m.onnx"
+    model.write_bytes(fp32.read_bytes())
+    sidecar.write_sidecar(model, {**read_sidecar(fp32), **fp32_pair})
+    int8 = quantize_int8(model)
+
+    with caplog.at_level("WARNING", logger="callerid.serve.onnx_runner"):
+        fallback = OnnxRunner(int8, threads=2, warmup_batches=0)
+    assert fallback.calibration == (2.0, -1.0) and fallback.calibration_key == "calibration"
+    assert "no calibration_int8" in caplog.text
+
+    sidecar.write_sidecar(int8, {**read_sidecar(int8), **int8_pair})
+    caplog.clear()
+    with caplog.at_level("WARNING", logger="callerid.serve.onnx_runner"):
+        own = OnnxRunner(int8, threads=2, warmup_batches=0)
+    assert (own.variant, own.calibration_key, own.calibration, own.thresholds) == \
+        ("int8", "calibration_int8", (0.5, 0.25), int8_pair["thresholds_int8"])
+    assert "calibration_int8" not in caplog.text
+
+    sidecar.write_sidecar(model, {**read_sidecar(model), **int8_pair})  # an fp32 file ignores the int8 pair
+    plain = OnnxRunner(model, threads=2, warmup_batches=0)
+    assert (plain.variant, plain.calibration, plain.thresholds) == (None, (2.0, -1.0), fp32_pair["thresholds"])
+
+
+def test_fit_calibration_cli_writes_the_int8_pair(exported, tmp_path, monkeypatch, capsys):
+    import pandas as pd
+    import soundfile as sf
+
+    from callerid.data import protocols
+
+    _, fp32 = exported
+    model = tmp_path / "m.onnx"
+    model.write_bytes(fp32.read_bytes())
+    sidecar.write_sidecar(model, {**read_sidecar(fp32), "calibration": [2.0, -1.0],
+                                  "thresholds": {"synthetic": 0.8, "uncertain": 0.3}})
+    int8 = quantize_int8(model)
+    rng = np.random.default_rng(0)
+    rows = []
+    for i in range(10):  # lengths either side of one window, so both crop and repeat-pad are exercised
+        path = tmp_path / f"u{i}.flac"
+        sf.write(path, (rng.standard_normal(WINDOW // 2 + i * WINDOW // 4) * 0.1).astype(np.float32), 16_000)
+        rows.append({"utt_id": f"u{i}", "path": str(path), "label": i % 2, "key": ("spoof", "bonafide")[i % 2]})
+    monkeypatch.setattr(protocols, "load_protocol", lambda dataset, split: pd.DataFrame(rows))
+
+    args = [str(int8), "--dev", "toy:dev", "--threads", "2"]
+    assert onnx_runner.main(args) == 0
+    meta = read_sidecar(int8)
+    assert meta["calibration"] == [2.0, -1.0]  # the fp32 pair is left alone
+    assert len(meta["calibration_int8"]) == 2 and set(meta["thresholds_int8"]) == {"synthetic", "uncertain"}
+    assert meta["calibration_int8_dev"]["dev_set"] == "toy_dev"
+    assert (meta["calibration_int8_dev"]["n_bona"], meta["calibration_int8_dev"]["n_spoof"]) == (5, 5)
+    assert meta["calibration_int8_dev"]["window_samples"] == WINDOW
+    runner = OnnxRunner(int8, threads=2, warmup_batches=0)
+    assert runner.calibration == tuple(meta["calibration_int8"]) and runner.calibration_key == "calibration_int8"
+
+    scores = Path(f"{int8}.toy_dev.tsv")
+    table = pd.read_csv(scores, sep="\t")
+    assert table.utt_id.tolist() == [r["utt_id"] for r in rows]
+    waves = np.stack([np.resize(sf.read(r["path"], dtype="float32")[0], WINDOW) for r in rows])  # resize repeats
+    # one window per run, as the command scores: int8 scores shift with their batch-mates
+    np.testing.assert_allclose(table.score, [runner.score(w)[0] for w in waves], atol=1e-5)
+
+    capsys.readouterr()
+    assert onnx_runner.main(args) == 0  # resumes: nothing left to score, same table, same fit
+    assert "10 already scored, 0 to go" in capsys.readouterr().out
+    assert len(pd.read_csv(scores, sep="\t")) == len(rows) and read_sidecar(int8) == meta
+
+    with pytest.raises(SystemExit):
+        onnx_runner.main([str(model), "--dev", "toy:dev"])  # fp32 is calibrated from the checkpoint
+
+
 def test_build_runner_onnx(exported):
     _, fp32 = exported
     args = argparse.Namespace(dummy=False, checkpoint=None, onnx=str(fp32), threads=2, max_batch=4)
@@ -259,3 +351,15 @@ def test_export_checkpoint_cli_real(tmp_path):
     assert cli.main(["--checkpoint", checkpoint, "--out", str(out), "--int8", "--parity", "4", "--threads", "4"]) == 0
     assert export_checkpoint(checkpoint, tmp_path / "again.onnx") == tmp_path / "again.onnx"
     assert read_sidecar(out)["git_sha"] != "unknown"
+
+
+def test_int8_score_does_not_depend_on_batch_companions(exported):
+    _, fp32 = exported
+    int8 = quantize_int8(fp32)
+    runner = OnnxRunner(int8, threads=2, warmup_batches=0)
+    assert runner.chunk == 1
+    waves = _waves(4, 5)
+    loud = waves.copy()
+    loud[1:] *= 20.0  # change every companion of window 0, and their activation ranges with them
+    assert runner.score(waves)[0] == runner.score(loud)[0]
+

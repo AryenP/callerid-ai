@@ -200,26 +200,35 @@ def tiny_export(tmp_path_factory):
                        meta=meta)
 
 
-def test_sidecar_runner_matches_the_serving_runner(tiny_export):
+def test_load_runner_is_the_serving_runner_with_the_dev_operating_point(tiny_export):
     from callerid.serve.onnx_runner import OnnxRunner
 
-    ours, served = app.SidecarOnnxRunner(tiny_export, max_batch=2), OnnxRunner(tiny_export, warmup_batches=0)
-    assert (ours.name, ours.calibration, ours.thresholds, ours.window_samples) == \
-        (served.name, served.calibration, served.thresholds, served.window_samples)
-    waves = np.stack([_noise(1, seed=s) for s in range(5)])
-    np.testing.assert_allclose(ours.score(waves), served.score(waves), atol=1e-5)
-    assert app.score_clip(ours, _noise(3)).decisions  # end to end through the real graph
+    runner = app.load_runner(tiny_export, max_batch=2)
+    assert isinstance(runner, OnnxRunner) and runner.max_batch == 2
+    assert (runner.name, runner.calibration, runner.thresholds, runner.window_samples) == \
+        ("tiny@01234567+onnx", (0.5, 1.0), {"synthetic": 0.6, "uncertain": 0.2}, SR)
+    assert app.score_clip(runner, _noise(3)).decisions  # end to end through the real graph
 
 
-def test_sidecar_runner_refuses_missing_or_identity_calibration(tiny_export, tmp_path):
-    bare = tmp_path / "bare.onnx"
-    bare.write_bytes(Path(tiny_export).read_bytes())
-    with pytest.raises(FileNotFoundError):
-        app.SidecarOnnxRunner(bare)
+def test_load_runner_refuses_what_the_serving_runner_only_warns_about(tiny_export, tmp_path):
     meta = json.loads(Path(f"{tiny_export}.json").read_text())
-    Path(f"{bare}.json").write_text(json.dumps({**meta, "calibration": [1.0, 0.0], "thresholds": DEFAULT_THRESHOLDS}))
+
+    def copy(name: str, sidecar: dict | None) -> Path:
+        path = tmp_path / name
+        path.write_bytes(Path(tiny_export).read_bytes())
+        if sidecar is not None:
+            Path(f"{path}.json").write_text(json.dumps(sidecar))
+        return path
+
+    with pytest.raises(FileNotFoundError):
+        app.load_runner(copy("bare.onnx", None))
     with pytest.raises(ValueError, match="identity calibration"):
-        app.SidecarOnnxRunner(bare)
+        app.load_runner(copy("identity.onnx", {**meta, "calibration": [1.0, 0.0], "thresholds": DEFAULT_THRESHOLDS}))
+    with pytest.raises(ValueError, match="no calibration_int8"):
+        app.load_runner(copy("q.int8.onnx", {**meta, "int8": True}))
+    own = {"calibration_int8": [0.25, -2.0], "thresholds_int8": {"synthetic": 0.9, "uncertain": 0.4}}
+    runner = app.load_runner(copy("own.int8.onnx", {**meta, "int8": True, **own}))
+    assert runner.calibration == (0.25, -2.0) and runner.thresholds == own["thresholds_int8"]
 
 
 def test_resolve_model_path_prefers_the_environment(tmp_path, monkeypatch):
@@ -256,8 +265,12 @@ def test_staged_space_imports_without_torch_or_the_repo(tmp_path):
     publish.materialise(items, tmp_path)
     assert json.loads((tmp_path / "model.json").read_text()) == \
         {"repo_id": "someone/model", "filename": "onnx/r.onnx", "revision": "abc123"}
-    probe = (f"import sys; sys.path.insert(0, {str(tmp_path)!r}); import numpy as np, app, callerid; "
+    # Every bundled module, not only what app.py pulls in today: none of them may need torch or the repo checkout.
+    modules = [rel.removesuffix(".py").removesuffix("/__init__").replace("/", ".") for rel in publish.SPACE_MODULES]
+    probe = (f"import sys, importlib; sys.path.insert(0, {str(tmp_path)!r}); import numpy as np, app, callerid; "
              f"assert callerid.__file__.startswith({str(tmp_path)!r}), callerid.__file__; "
+             f"[importlib.import_module(m) for m in {modules!r}]; "
+             "from callerid.serve.onnx_runner import OnnxRunner; assert app.OnnxRunner is OnnxRunner; "
              "assert 'torch' not in sys.modules; assert app.phone_line(np.zeros(16000, np.float32)).shape == (16000,)")
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     done = subprocess.run([sys.executable, "-I", "-c", probe], cwd=tmp_path, env=env, capture_output=True, text=True,
@@ -283,7 +296,8 @@ def test_dry_run_lists_everything_and_never_pushes(tmp_path, monkeypatch, capsys
     out = capsys.readouterr().out
     assert "DRY RUN" in out and "hf_secret_test_value" not in out
     for path in ("README.md", "onnx/r.onnx", "onnx/r.onnx.json", "checkpoint/best.pt", "checkpoint/best.pt.calib.json",
-                 "app.py", "callerid/serve/model_runner.py", "callerid/aug/g711.py", "model.json", "LICENSE"):
+                 "app.py", "callerid/serve/model_runner.py", "callerid/serve/onnx_runner.py",
+                 "callerid/serve/sidecar.py", "callerid/aug/g711.py", "model.json", "LICENSE"):
         assert f"  {path} " in out
     assert (tmp_path / "stage" / "app.py").is_file()
 

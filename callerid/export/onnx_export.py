@@ -19,21 +19,13 @@ import torch
 from callerid.eval.metrics import eer
 from callerid.models.ssl_cm import SSLAASIST
 from callerid.serve.model_runner import DEFAULT_THRESHOLDS, WINDOW_SAMPLES, load_calibration
+from callerid.serve.sidecar import read_sidecar, sidecar_path  # torch-free; re-exported here
 
 log = logging.getLogger(__name__)
 
 SIDECAR_KEYS = ("run", "front_end", "window_samples", "opset", "exporter", "git_sha", "calibration", "thresholds",
                 "int8")
 MAX_ABS_DIFF = 0.05  # parity gate on raw scores, per utterance
-
-
-def sidecar_path(onnx_path: str | Path) -> Path:
-    return Path(str(onnx_path) + ".json")
-
-
-def read_sidecar(onnx_path: str | Path) -> dict[str, Any] | None:
-    path = sidecar_path(onnx_path)
-    return json.loads(path.read_text()) if path.exists() else None
 
 
 def model_from_checkpoint(state: dict) -> SSLAASIST:
