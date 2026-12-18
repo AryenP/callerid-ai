@@ -154,6 +154,12 @@ only with its own dev calibration. On one Ryzen 7 7700 with 4 ONNX Runtime threa
 134 ms (fp32) and 108 ms (int8) at p50, so one CPU process keeps up
 with a handful of calls at a 1 s hop.
 
+On device, through Qualcomm AI Hub (R4d, fp32, one 4 s window; `scripts/aihub_profile.py`, scope `L1-device` in
+`results.csv`): TFLite runs the model at 231 ms on a Galaxy S25 and 307 ms on a Galaxy S24 (peak memory 536 / 546 MB),
+with all 1,194 layers on the GPU (179) and CPU (1,015) and none on the NPU. The QNN build compiles but fails to profile
+on both phones with `QNN_COMMON_ERROR_MEM_ALLOC`: the fp32 graph does not fit the NPU path. Either phone keeps up with
+one call at a 1 s hop; running on the NPU needs an fp16 or w8a16 build, which was not tried.
+
 ## Deviations from the brief, found on the machine
 
 - The WSL distro is Ubuntu 26.04 (`Ubuntu`), not 24.04; no effect on the method.

@@ -242,7 +242,8 @@ def device_reports(entries: list[dict[str, Any]], header: dict[str, Any]) -> lis
 def write_report(report: dict[str, Any], raw_dir: str | Path) -> Path:
     path = report_path(raw_dir, report["run"], report["device"], report.get("variant") == "frontend")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(report, indent=2) + "\n")
+    # default=str: client objects such as qai_hub's Version must never cost a finished set of device jobs.
+    path.write_text(json.dumps(report, indent=2, default=str) + "\n")
     return path
 
 
@@ -371,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
 
     header = {"run": run, "model": f"{run}@{meta['git_sha']}", "front_end": meta["front_end"], "variant": variant,
               "window_samples": window, "onnx": str(onnx_path), "ort_output_shape": out_shape,
-              "qai_hub_version": getattr(qai_hub, "__version__", "unknown"),
+              "qai_hub_version": str(getattr(qai_hub, "__version__", "unknown")),
               "created": datetime.now(UTC).isoformat(timespec="seconds")}
     entries = run_jobs(qai_hub, onnx_path, plan)
     rows: list[dict[str, Any]] = []

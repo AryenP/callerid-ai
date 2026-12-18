@@ -225,5 +225,5 @@ Short answers, each with the number from this repository that backs it.
   confidential calls (Penal Code §632), so live tests used the owner's own voice and providers' stock TTS voices; no
   real person's voice was cloned.
 - **Next.** Calibrate on real carrier calls; a dev set with codecs so selection rewards channel robustness; newer
-  generative TTS (the live test suggests Polly generative and Google Neural2 evade it); on-device profiling (AI Hub
-  script ready); fusing this score with Guardian Line's transcript scorer.
+  generative TTS (the live test suggests Polly generative and Google Neural2 evade it); an NPU build (fp32 runs on a
+  Galaxy S25's GPU and CPU at 231 ms per window, and its QNN build fails to allocate on the NPU); fusing this score with Guardian Line's transcript scorer.
