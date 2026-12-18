@@ -39,7 +39,9 @@ def _rows() -> list[dict]:
         {"run": R4, "eval_set": "freshtts_eval", "subset": "codec", "condition": "G711U", "attack": "pooled",
          "metric": "eer", "value": 0.25},
     ]
-    return rows
+    # Every row carries the fixed stamp: append_rows fills a missing one with the current UTC time, which made
+    # ResultsAsOf depend on the clock.
+    return [{"timestamp": ev["timestamp"], **r} for r in rows]
 
 
 @pytest.fixture()

@@ -20,14 +20,26 @@ from pathlib import Path
 import pandas as pd
 
 from callerid.report.results import COLUMNS, read_results
-from callerid.report.tables import CODECS, MALACOPULA, MALAFIDE, PHONE_LABEL, PUBLISHED_ASV5, RUN_LABELS, latest
+from callerid.report.tables import (
+    CODECS,
+    HEADLINE,
+    MALACOPULA,
+    MALAFIDE,
+    PHONE_LABEL,
+    PUBLISHED_ASV5,
+    RUN_LABELS,
+    latest,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 PENDING = r"\pending{}"
 MIDRULE = r"\midrule"
 WORDS = ("zero", "one", "two", "three", "four", "five")
 # Macro stem per run: r4_wavlm_asv5_tel -> Rfour (LaTeX macro names are letters only).
-RUNS = {f"R{WORDS[int(run[1])]}": run for run in RUN_LABELS}
+# Only the base runs r0-r5 get a digit stem; R4d (the headline) is Rfourd. Seed and fine-tune variants have no
+# macros of their own, otherwise they would overwrite the stem of the run they derive from.
+RUNS = {f"R{WORDS[int(run[1])]}": run for run in RUN_LABELS if run[2] == "_" and not run.endswith(("_s1", "_s2"))}
+RUNS["Rfourd"] = HEADLINE
 ASV5_RUNS = ("r3_wavlm_asv5_clean", "r4_wavlm_asv5_tel", "r5_wavlm_asv5_tel_norb")
 LA, ASV5 = "la19_eval", "asv5_eval"
 ASV5_ATTACKS = tuple(f"A{i}" for i in range(17, 33))
