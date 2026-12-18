@@ -6,6 +6,36 @@ bursty packet loss, RawBoost), evaluated with the **official ASVspoof 5 metrics*
 conditions it never saw, and served as a **WebSocket service that speaks Twilio's media-stream format** with measured
 per-window latency.
 
+## What it found
+
+All numbers are from `results/results.csv`; Table 2 and the plots below are generated from it.
+
+1. **Phone-channel augmentation transfers to codecs it never simulated.** Training simulates G.711, G.726, GSM and
+   packet loss; the eval phone group is Opus-NB, AMR-NB, Speex-NB and PSTN. Phone-group EER falls from 13.01% (no
+   augmentation, R3) to 7.12% (R5), a paired-bootstrap difference of 5.88 points (95% CI 5.72–6.05), with no loss on
+   clean audio ([per-codec plot](results/plots/codec_eer.png)).
+2. **It does not transfer to a different corpus.** On ASVspoof 2021 LA, audio sent over real telephone channels but
+   from 2019 LA's speakers and attack systems, the ASVspoof 5 models score 23–33% EER, and the ones that fit ASVspoof 5
+   best transfer worst.
+   Adding 2019 LA to training (R4d) brings it to 3.83%, with real channels it never simulated no harder than simulated
+   ones. Corpus diversity matters more than channel simulation.
+3. **The operating point is the product problem.** The threshold fixed on dev to flag 1% of real speech flags 1.53% of
+   uncompressed eval speech but 7.93% overall, because dev has no codecs. Through the service's alert rule that is an
+   alert on 42.5% of genuine 40-second phone calls, while every spoofed call is caught within a median 3 s. A phone
+   product must calibrate on carrier audio ([docs/WRITEUP.md](docs/WRITEUP.md), section 6).
+4. **The dev-selected headline is not the best eval model.** R4d was chosen on dev by a rule committed before any eval
+   score existed; R5 is better on eval (6.51% vs 7.24% EER). The headline is not switched, and R4's three seeds span
+   6.76–8.92%, as wide as most gaps between recipes.
+5. **Serving.** TensorRT FP16 holds end-to-end p95 17.7 ms per window at 64 concurrent Twilio-format calls on one
+   RTX 4070 (PyTorch bf16: 108 ms), zero dropped windows; int8 on CPU runs 122 ms per window with its own calibration.
+   On a live carrier call, 68 s of a real voice raised no alert.
+6. **Undefended against white-box attacks.** PGD on the waveform takes spoof miss to 100% at 26–45 dB SNR; one epoch
+   of PGD fine-tuning made clean accuracy much worse (7.24% to 18.32% EER) without fixing it.
+
+![DET curves on ASVspoof 5 eval, all codecs and the phone group](results/plots/det_curves.png)
+
+## Results on ASVspoof 5 eval
+
 <!-- BEGIN:table2 -->
 | System | Condition | minDCF | EER % | actDCF (raw → calibrated) | Cllr | Spoof miss @ dev 1% bona fide FAR |
 |---|---|---|---|---|---|---|
