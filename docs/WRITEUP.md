@@ -19,17 +19,57 @@ ASVspoof 5 evaluation package on real score files to 1e-10.
 
 ## 2. Domain shift, measured
 
-<!-- pending: R3 (studio-trained) on C00 vs C08–C11; what the score histograms show; whether the bona fide distribution
-moves toward "spoof" on phone audio, which is the false-alarm risk for real callers -->
+R3 never hears a codec in training. On ASVspoof 5 eval its EER is 6.08% on uncompressed audio (C00) and 13.01% on the
+narrowband phone group, every codec in that group worse than C00: Opus-NB 13.86%, AMR-NB 12.30%, Speex-NB 14.82%,
+simulated PSTN 10.06% (Table 3). The wideband neural codec is as damaging as the phone line: Encodec 12.14%, MP3 followed
+by Encodec 14.77%.
+
+The score histograms (`results/plots/score_histograms.png`) show which side moves. On AMR-NB the bona fide scores stay
+where they are on clean audio (a sharp peak near +15) while the spoof scores slide up from a mode near -17 towards the
+bona fide peak; the phone line mostly makes synthetic speech look real, so for R3 the codec failure is a miss problem
+first. At the dev threshold R3 also flags 7.79% of real speech overall (6.93% on the phone group), which is the false-alarm
+side the operating-point section takes up.
+
+The shift is not only about codecs. R3 trained on ASVspoof 5 scores 20.92% EER on ASVspoof 2019 LA eval, a corpus of
+studio audio from different speakers and attack systems: a detector learns its training corpus as much as it learns
+"synthetic".
 
 ## 3. What augmentation bought, and where
 
-<!-- pending: R4 vs R3 per codec with paired CIs; whether G.711/GSM/packet-loss training transfers to AMR-NB, Speex-NB,
-Opus-NB and PSTN, which it never saw; the cost on C00 and on Encodec -->
+The telephony simulation trains on G.711 μ-law and A-law, G.726, GSM and bursty packet loss. None of the four phone-group
+codecs in eval (Opus-NB, AMR-NB, Speex-NB, PSTN) is among them, so any gain there is transfer, not memorisation.
+
+Paired bootstrap differences in EER (percentage points, positive = the second system is better; same trials for both,
+1,000 draws):
+
+| Comparison | All eval | Phone group C08–C11 |
+|---|---|---|
+| R3 → R4 (telephony aug + RawBoost) | 2.22 (2.13 to 2.30) | 4.85 (4.65 to 5.03) |
+| R3 → R5 (telephony aug, no RawBoost) | 3.27 (3.20 to 3.35) | 5.88 (5.72 to 6.05) |
+
+The phone group goes from 13.01% (R3) to 8.16% (R4) and 7.12% (R5), and every phone codec improves: Opus-NB 13.86% to
+8.41% / 7.49%, AMR-NB 12.30% to 9.00% / 6.41%, Speex-NB 14.82% to 9.29% / 8.87%, PSTN 10.06% to 5.66% / 5.19% (R4 / R5).
+The augmentation costs nothing on clean audio: C00 goes from 6.08% to 5.53% / 4.31%. It also helps the wideband codecs
+it never simulated, including the neural Encodec (12.14% to 8.60% / 8.93%).
+
+**Seeds.** R4 was trained three times. On the phone group its EER is 8.16%, 10.51% and 7.80% (overall 7.57%, 8.92%,
+6.76%). The seed spread (2.7 points on the phone group) is larger than some of the differences between recipes, so
+single-run comparisons between the augmented models (R4, R5, R4d) should be read as indicative. The R3 to augmented gap
+(13.01% against 7.80–10.51% for all three R4 seeds) is larger than the spread and survives it.
+
+**R4d** (R4 plus 2019 LA training data) is the best model on C00 (3.07%), MP3 (3.73%) and PSTN (4.26%) but the worst
+augmented model on Encodec (12.31%, 15.12% after MP3), so adding a second studio corpus bought cleaner-audio accuracy and
+cost robustness to the neural codec.
 
 ## 4. RawBoost
 
-<!-- pending: R5 vs R4; contrast with the published finding that RawBoost hurt on ASVspoof 5 -->
+R5 is R4 without RawBoost (the signal-dependent and stationary additive noise, plus linear/non-linear convolutive
+distortion, that the original SSL+AASIST recipe uses). Removing it helped on every view we have: dev EER 7.18% (R4) to
+3.71% (R5); eval 1.05 (0.98 to 1.13) points overall and 1.04 (0.89 to 1.19) on the phone group (paired, R4 → R5).
+R5 (6.51% overall, 7.12% phone group) is also better than all three R4 seeds (6.76–8.92%, 7.80–10.51%), so the direction
+does not hinge on seed 0. A plausible reason is overlap: once the telephony channel already band-limits, companding and
+drops packets, RawBoost's extra distortion moves training audio further from anything in eval rather than covering a new
+nuisance; this project did not test that explanation.
 
 ## 5. Adversarial attacks
 
