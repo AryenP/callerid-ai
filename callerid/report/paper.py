@@ -112,6 +112,7 @@ SCOPES = {
     "Eval": (ASV5, "overall", tuple(OVERALL)),
     "Phone": (ASV5, PHONE_LABEL, CONDITION_SUFFIXES),
     "Clean": (ASV5, "C00", CONDITION_SUFFIXES),
+    "Real": ("la21_eval", "overall", tuple(OVERALL)),  # ASVspoof 2021 LA: audio sent over real telephone channels
 }
 
 
@@ -130,6 +131,9 @@ def lookup(
         return None
     att = df.attack.fillna("")
     hit = (df.run == run) & (df.eval_set == eval_set) & (df.condition == condition) & (df.metric == metric)
+    # Single-window, full-set rows only: 3-crop (full_mc<N>), dev_sel and export-parity rows share run, set,
+    # condition and metric names with them and must not stand in for the numbers the service produces.
+    hit &= ~df.subset.fillna("").str.match(r"full_mc\d+$|dev_sel$|export_parity$|paired$")
     hit &= att.isin(("", "pooled")) if attack is None else att == attack
     r = df[hit]
     return None if r.empty else r.iloc[-1]

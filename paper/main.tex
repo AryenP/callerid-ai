@@ -39,9 +39,11 @@ never occur in training. Trained on clean audio, the model reaches \RthreeEvalEE
 \RthreePhoneEER\% on the four narrowband telephone conditions. Training with a simulated phone channel
 (G.711, G.726, GSM, bursty packet loss) that contains none of those codecs gives \RfourEvalEER\% and
 \RfourPhoneEER\%; at a threshold fixed on development data to reject 1\% of genuine callers, it lets through
-\RfourPhoneMiss\% of synthetic narrowband calls. We also report RawBoost's contribution, Malafide adversarial
-attacks, a fresh set of open-weight voice cloners, and the latency of a streaming service that accepts Twilio media
-streams. Every number is generated from one results file in the released repository.
+\RfourPhoneMiss\% of synthetic narrowband calls. The gain does not survive a change of corpus: on ASVspoof~2021 LA,
+whose audio crossed real telephone channels, the ASVspoof~5 models reach \RthreeRealEER--\RfiveRealEER\% EER, and only
+adding 2019 LA training data closes the gap (\RfourdRealEER\%). We also report RawBoost's contribution, adversarial
+attacks (Malafide and white-box PGD), and the latency of a streaming service that accepts Twilio media streams. Every
+number is generated from one results file in the released repository.
 \end{abstract}
 
 \section{Introduction}

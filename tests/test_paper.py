@@ -143,3 +143,17 @@ def test_check_reports_undefined_macro_and_bad_cite(results, tmp_path):
     assert any("RfourNoSuchMacro" in p for p in problems)
     assert any("unknown cite key unknown" in p for p in problems)
     assert any("generated/missing" in p for p in problems)
+
+
+def test_multicrop_rows_do_not_replace_single_window_numbers(tmp_path):
+    rows = [
+        {"run": R4, "eval_set": "asv5_eval", "subset": "full", "condition": "overall", "metric": "eer",
+         "value": 0.0724, "timestamp": "2026-12-17T10:00:00+00:00"},
+        {"run": R4, "eval_set": "asv5_eval", "subset": "full_mc3", "condition": "overall", "metric": "eer",
+         "value": 0.0600, "timestamp": "2026-12-18T10:00:00+00:00"},
+    ]
+    csv = tmp_path / "results.csv"
+    append_rows(csv, rows)
+    m = paper.macros(paper.load(csv), tmp_path)
+    assert m["RfourEvalEER"] == "7.24"
+
