@@ -64,6 +64,21 @@ Method, gates and conventions: [docs/METHOD.md](docs/METHOD.md). What a phone li
 [docs/WRITEUP.md](docs/WRITEUP.md). Product integration: [docs/INTEGRATION.md](docs/INTEGRATION.md).
 Interfaces: [docs/DESIGN.md](docs/DESIGN.md).
 
+## Serving (headline R4d, one RTX 4070, synthetic Twilio-format calls)
+
+<!-- BEGIN:table5 -->
+| Backend | Concurrent calls | L1 inference p50 / p95 ms | L2 server p50 / p95 ms | L3 end-to-end p50 / p95 ms | Windows dropped | GPU util % | Peak GPU MB |
+|---|---|---|---|---|---|---|---|
+| PyTorch bf16 | 1 | 117.6 / 143.0 | 118.7 / 144.0 | 119.3 / 144.5 | 0 | — | — |
+| PyTorch bf16 | 4 | 51.7 / 53.9 | 52.7 / 55.0 | 53.2 / 55.5 | 0 | — | — |
+| PyTorch bf16 | 16 | 37.1 / 55.1 | 51.7 / 90.0 | 52.3 / 90.6 | 0 | — | — |
+| PyTorch bf16 | 64 | 42.8 / 64.8 | 68.0 / 107.2 | 68.6 / 108.0 | 0 | — | — |
+| TensorRT FP16 | 1 | 71.5 / 79.1 | 72.5 / 80.2 | 73.1 / 80.7 | 0 | 7 | 1598 |
+| TensorRT FP16 | 4 | 57.6 / 72.4 | 58.5 / 73.5 | 58.9 / 73.9 | 0 | 5 | 1598 |
+| TensorRT FP16 | 16 | 19.3 / 21.8 | 20.2 / 22.7 | 20.6 / 23.1 | 0 | 2 | 1598 |
+| TensorRT FP16 | 64 | 5.8 / 12.1 | 8.7 / 17.3 | 9.4 / 17.7 | 0 | 16 | 1598 |
+<!-- END:table5 -->
+
 ## What is in the repository
 
 | Piece | Where | Run it |
@@ -74,7 +89,10 @@ Interfaces: [docs/DESIGN.md](docs/DESIGN.md).
 | Live call monitor (per-window score timeline, alerts) | `callerid/serve/static/dashboard.html` | open `/dashboard` on the service |
 | Load and latency benchmark (L1 inference, L2 server, L3 end to end, GPU utilisation) | `callerid/bench`, `scripts/bench_serve.sh` | `make bench-serve` |
 | Time to detection over 200 spliced calls + false alerts over 200 genuine calls, through the service's own alert rule | `callerid/bench/ttd_batch.py` | `make ttd RUN=...` |
-| ONNX export with a parity gate, CPU int8 | `callerid/export`, `callerid/serve/onnx_runner.py` | `python scripts/export_onnx.py` |
+| ONNX export with a parity gate, CPU int8 with its own calibration | `callerid/export`, `callerid/serve/onnx_runner.py` | `python scripts/export_onnx.py` |
+| TensorRT FP16 engine with a parity gate | `callerid/serve/trt_runner.py`, `scripts/build_trt.py` | `python scripts/build_trt.py --onnx ...` |
+| Live Twilio test: per-call rows from a recorder on the results side channel | `callerid/bench/live_calls.py` | `python -m callerid.bench.live_calls <jsonl> --run ...` |
+| Paired bootstrap comparisons between runs | `scripts/paired_compare.py` | `python scripts/paired_compare.py RUN_A:RUN_B` |
 | Snapdragon on-device profile through Qualcomm AI Hub | `scripts/aihub_profile.py` | `make aihub RUN=... SUBMIT=--submit` |
 | White-box waveform PGD at the operating threshold | `callerid/adversarial` | `make pgd RUN=...` |
 | ASVspoof 2021 LA: audio sent over real telephone channels (LA-C1–C7) | `callerid/data/protocols.py` | `bash scripts/fetch_data.sh la21` |

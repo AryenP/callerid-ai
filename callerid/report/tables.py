@@ -240,6 +240,7 @@ def main() -> None:
     text = readme.read_text()
     text = replace_block(text, "table2", tables["table2_asv5"])
     text = replace_block(text, "table3_phone", table3(df, phone_only=True))
+    text = replace_block(text, "table5", tables["table5_service"])
     readme.write_text(text)
     print("\n\n".join(f"## {k}\n{v}" for k, v in tables.items()))
 
