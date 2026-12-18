@@ -61,6 +61,24 @@ single-run comparisons between the augmented models (R4, R5, R4d) should be read
 augmented model on Encodec (12.31%, 15.12% after MP3), so adding a second studio corpus bought cleaner-audio accuracy and
 cost robustness to the neural codec.
 
+**Real telephone channels (ASVspoof 2021 LA).** 2021 LA eval is 2019 LA's eval speakers and attacks sent through real
+transmission channels: a-law, μ-law and GSM (codec types the augmentation imitates), and real PSTN/VoIP, G.722 and Opus
+(types it never saw). Scored once per run with the ASVspoof 5 dev calibration (pre-registered in METHOD.md):
+
+| Run | EER % all | Seen codec types (LA-C2/C5/C6) | Unseen (LA-C3/C4/C7) |
+|---|---|---|---|
+| R3, no augmentation | 23.28 | 25.23 | 21.21 |
+| R4, telephony aug | 27.37 | 27.49 | 27.52 |
+| R5, telephony aug, no RawBoost | 32.76 | 33.32 | 31.89 |
+| R4d, + 2019 LA train (not an unseen-domain test) | 3.83 | 4.04 | 3.84 |
+
+This is the result that most limits the telephony claim. On a different corpus, the augmentation that helped on
+ASVspoof 5 does not help, and the ordering R3 < R4 < R5 is the same one seen on 2019 LA eval (20.92%, 24.05%, 30.43%):
+what fails is the change of speakers and attack systems, not the channel, and models that fit ASVspoof 5 better transfer
+worse. Only R4d, which saw 2019 LA training audio, handles 2021 LA, and there its unseen real channels (3.84%) are no
+harder than the seen ones (4.04%). The honest reading: channel robustness is necessary but not sufficient; corpus
+diversity in training matters more.
+
 ## 4. RawBoost
 
 R5 is R4 without RawBoost (the signal-dependent and stationary additive noise, plus linear/non-linear convolutive
