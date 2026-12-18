@@ -10,11 +10,18 @@ PENDING value anywhere.*
   with `/ws/twilio` (Twilio Media Streams JSON, μ-law 8 kHz, inbound track only), `/ws/pcm` (binary s16le 16 kHz) and
   `/healthz`. One JSON result per 4-second window every second:
   `{"stream_id","window_end_ms","score","p_synthetic","p_ema","decision","alert","model","latency_ms":{"inference","server"}}`.
-- Checkpoints: PENDING (Hugging Face link once the headline run is evaluated). Until then the R2 checkpoint
-  (`wav2vec2-base + AASIST`, trained on ASVspoof 2019 LA) runs the service for integration work; its scores are not the
-  headline numbers.
-- Container: `make build` then `make serve` on a machine with an NVIDIA GPU; CPU-only serving is possible for integration
-  tests with `--device cpu` (slow but functional).
+- Headline checkpoint: **R4d** (`r4d_wavlm_asv5la19_tel`: WavLM-base + AASIST, ASVspoof 5 + 2019 LA train, telephony
+  augmentation), chosen on dev by the rule fixed in `docs/METHOD.md` before any eval score existed. It lives on the PC
+  at `checkpoints/r4d_wavlm_asv5la19_tel/best.pt` with its calibration `best.pt.calib.json`; the service runs there,
+  so the MacBook needs no weights. ASVspoof 5 eval (680,774 utterances): EER 7.24%, minDCF 0.201; narrowband phone
+  codecs C08-C11: EER 8.31%, minDCF 0.222 (`results/results.csv`).
+- Three ways to serve it on the PC, all with the same API:
+  - GPU, PyTorch: `make serve RUN=r4d_wavlm_asv5la19_tel` (end-to-end p95 108 ms at 64 concurrent calls).
+  - GPU, TensorRT FP16: `python -m callerid.serve.app --trt export/r4d_wavlm_asv5la19_tel.onnx` (p95 17.7 ms at 64
+    calls).
+  - CPU only, int8 ONNX with its own calibration: `python -m callerid.serve.app --onnx
+    export/r4d_wavlm_asv5la19_tel.int8.onnx --threads 4` (122 ms per window on 4 threads). Use this one for a live test
+    while the GPU is busy; one call needs one window per second.
 
 ## What to do on the Guardian Line side
 
@@ -40,7 +47,11 @@ PENDING value anywhere.*
    transcript scorer can use them as features and the family alert can say "this voice may be AI-generated".
 4. **Storage.** Scores only, never audio: `cm_scores(call_id, window_end_ms, p_synthetic, decision, model_version)`.
 5. **Thresholds.** Start from the dev-set 1%-false-alarm threshold shipped with the checkpoint (`best.pt.calib.json`) and
-   the two-consecutive-window rule (`alert`). Measured eval false-alarm and miss rates at that threshold: PENDING.
+   the two-consecutive-window rule (`alert`). Per window on ASVspoof 5 eval, that threshold flags 7.93% of real speech
+   and misses 6.54% of synthetic speech; on the phone codecs C08-C11 it flags 6.84% and misses 9.98%. The false-alarm
+   rate is about eight times what dev promised, because eval audio has passed through codecs dev never contains.
+   Treat `alert` as a signal for the family alert to mention, never as a verdict, and expect the live test's own
+   bona fide calls to be what sets the production threshold.
 
 ## Live tests to run (your own voice only)
 
@@ -64,4 +75,7 @@ consent and notice design and a conversation with counsel; see `docs/INTEGRATION
 
 ## Open items the build session still owes
 
-- Headline checkpoint and calibration file (R4 or R5, chosen on dev).
+- Time to detection on ASVspoof 5 calls through the service's alert rule (running on the PC tonight). On 2019 LA calls
+  it alerted a median 4.0 s after the spoof began and missed 1% of spoofed calls, but raised an alert on 6% of
+  genuine calls (`results/raw/ttd_r4d_wavlm_asv5la19_tel_la19.json`).
+- A public Hugging Face copy of the weights (needs the owner's token; not needed for the live test).
