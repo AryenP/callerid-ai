@@ -1,18 +1,18 @@
 | Attack | Type | EER % | minDCF |
 |---|---|---|---|
-| A17 | TTS / VC | 1.63 | 0.0474 |
-| A18 | Malafide (adversarial vs AASIST) | 5.06 | 0.1452 |
-| A19 | TTS / VC | 2.74 | 0.0792 |
-| A20 | Malafide (adversarial vs AASIST) | 4.56 | 0.1291 |
-| A21 | TTS / VC | 2.92 | 0.0842 |
-| A22 | TTS / VC | 3.19 | 0.0923 |
-| A23 | Malafide (adversarial vs AASIST) | 9.99 | 0.2830 |
-| A24 | TTS / VC | 5.45 | 0.1578 |
-| A25 | TTS / VC | 2.70 | 0.0781 |
-| A26 | TTS / VC | 1.76 | 0.0508 |
-| A27 | Malacopula (adversarial vs ASV) | 8.60 | 0.2416 |
-| A28 | TTS / VC | 16.95 | 0.4755 |
-| A29 | TTS / VC | 1.11 | 0.0314 |
-| A30 | Malacopula (adversarial vs ASV) | 11.27 | 0.3205 |
-| A31 | Malacopula (adversarial vs ASV) | 8.25 | 0.2364 |
-| A32 | Malacopula (adversarial vs ASV) | 8.35 | 0.2402 |
+| A17 | TTS / VC | 1.22 | 0.0351 |
+| A18 | Malafide (adversarial vs AASIST) | 4.00 | 0.1154 |
+| A19 | TTS / VC | 2.22 | 0.0642 |
+| A20 | Malafide (adversarial vs AASIST) | 3.72 | 0.1061 |
+| A21 | TTS / VC | 1.89 | 0.0548 |
+| A22 | TTS / VC | 2.37 | 0.0681 |
+| A23 | Malafide (adversarial vs AASIST) | 7.14 | 0.2054 |
+| A24 | TTS / VC | 4.25 | 0.1219 |
+| A25 | TTS / VC | 2.02 | 0.0579 |
+| A26 | TTS / VC | 1.30 | 0.0377 |
+| A27 | Malacopula (adversarial vs ASV) | 6.79 | 0.1944 |
+| A28 | TTS / VC | 14.39 | 0.4106 |
+| A29 | TTS / VC | 0.83 | 0.0232 |
+| A30 | Malacopula (adversarial vs ASV) | 8.95 | 0.2582 |
+| A31 | Malacopula (adversarial vs ASV) | 6.24 | 0.1802 |
+| A32 | Malacopula (adversarial vs ASV) | 6.82 | 0.1971 |
