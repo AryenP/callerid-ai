@@ -42,7 +42,17 @@ RUN_LABELS = {
     "r3_wavlm_asv5_clean": "R3 WavLM-base + AASIST, no aug",
     "r4_wavlm_asv5_tel": "R4 + telephony aug + RawBoost",
     "r5_wavlm_asv5_tel_norb": "R5 telephony aug, no RawBoost",
+    "r4d_wavlm_asv5la19_tel": "R4d = R4 + 2019 LA train",
+    "r4_wavlm_asv5_tel_s1": "R4, seed 1",
+    "r4_wavlm_asv5_tel_s2": "R4, seed 2",
+    "r4d_adv_wavlm_asv5la19_tel": "R4d + 1 epoch PGD fine-tune",
 }
+# Chosen on dev by the rule in docs/METHOD.md (lowest full-dev minDCF among R4, R5, R4d), before any eval score.
+HEADLINE = "r4d_wavlm_asv5la19_tel"
+ASV5_RUNS = ("r3_wavlm_asv5_clean", "r4_wavlm_asv5_tel", "r5_wavlm_asv5_tel_norb", HEADLINE)
+R4_SEEDS = ("r4_wavlm_asv5_tel", "r4_wavlm_asv5_tel_s1", "r4_wavlm_asv5_tel_s2")
+# Serving benchmarks are keyed by run name plus a backend tag (scripts/bench_serve.sh BACKEND=...).
+SERVE_BACKENDS = ((HEADLINE, "PyTorch bf16"), (f"{HEADLINE}_trt_fp16", "TensorRT FP16"))
 
 
 def latest(df: pd.DataFrame) -> pd.DataFrame:
@@ -60,9 +70,11 @@ def cell(
     pct: bool,
     ci: bool = True,
     attack: str = "",
+    subset: str = "full",
 ) -> str:
     r = df[
         (df.run == run)
+        & (df.subset.fillna("") == subset)
         & (df.eval_set == eval_set)
         & (df.condition == condition)
         & (df.metric == metric)
@@ -103,12 +115,16 @@ def table2(df: pd.DataFrame) -> str:
     ]
     for name, cond, dcf, e, act, cllr in PUBLISHED_ASV5:
         rows.append(f"| {name} | {cond} | {dcf:.4f} | {e:.2f} | {act} | {cllr} | — |")
-    for run in ("r3_wavlm_asv5_clean", "r4_wavlm_asv5_tel", "r5_wavlm_asv5_tel_norb"):
-        if not ((df.run == run) & (df.eval_set == "asv5_eval")).any():
+    runs = [(r, "full", RUN_LABELS[r]) for r in ASV5_RUNS]
+    runs.insert(4, (HEADLINE, "full_mc3", f"{RUN_LABELS[HEADLINE]}, 3-crop test-time average"))
+    runs.append(("r4d_adv_wavlm_asv5la19_tel", "full", RUN_LABELS["r4d_adv_wavlm_asv5la19_tel"]))
+    for run, subset, label in runs:
+        if not ((df.run == run) & (df.eval_set == "asv5_eval") & (df.subset == subset)).any():
             continue
-        c = partial(cell, df, run, "asv5_eval", "overall")
+        c = partial(cell, df, run, "asv5_eval", "overall", subset=subset)
+        name = f"**{label} (headline)**" if (run, subset) == (HEADLINE, "full") else label
         rows.append(
-            f"| **{RUN_LABELS[run]}** | open (ours) | {c('min_dcf', False)} | {c('eer', True)} | "
+            f"| {name} | open (ours) | {c('min_dcf', False)} | {c('eer', True)} | "
             f"{c('act_dcf_raw', False, False)} → {c('act_dcf_cal', False, False)} | {c('cllr_cal', False, False)} | "
             f"{c('spoof_miss_at_dev_thr', True, False)} |"
         )
@@ -119,13 +135,18 @@ def table2(df: pd.DataFrame) -> str:
             f"\n\nOurs: {int(n.n_bona.iloc[0]):,} bona fide / {int(n.n_spoof.iloc[0]):,} spoof eval trials. "
             "Published rows from the ASVspoof 5 paper; the baselines are closed-condition and are not the comparison."
         )
+    seeds = df[df.run.isin(R4_SEEDS) & (df.eval_set == "asv5_eval") & (df.subset == "full")
+               & (df.condition == "overall") & (df.metric == "eer")]
+    if seeds.run.nunique() == len(R4_SEEDS):
+        lo, hi = 100 * seeds.value.astype(float).min(), 100 * seeds.value.astype(float).max()
+        note += f" R4 over seeds 0-2: EER {lo:.2f}-{hi:.2f}%."
     return "\n".join(rows) + note
 
 
 def table3(df: pd.DataFrame, phone_only: bool = False) -> str:
     runs = [
         r
-        for r in ("r3_wavlm_asv5_clean", "r4_wavlm_asv5_tel", "r5_wavlm_asv5_tel_norb")
+        for r in ASV5_RUNS
         if ((df.run == r) & (df.eval_set == "asv5_eval")).any()
     ]
     if not runs:
@@ -143,7 +164,7 @@ def table3(df: pd.DataFrame, phone_only: bool = False) -> str:
     return "\n".join(rows)
 
 
-def table4(df: pd.DataFrame, run: str = "r4_wavlm_asv5_tel") -> str:
+def table4(df: pd.DataFrame, run: str = HEADLINE) -> str:
     sub = df[(df.run == run) & (df.eval_set == "asv5_eval") & (df.attack.fillna("") != "")]
     if sub.empty:
         return "—"
@@ -173,22 +194,22 @@ def _val(s: pd.DataFrame, metric: str) -> str:
     return "—" if r.empty else f"{float(r.value.iloc[0]):.0f}"
 
 
-def table5(df: pd.DataFrame) -> str:
-    sub = df[df.scope.fillna("") != ""]
-    if sub.empty:
-        return "—"
+def table5(df: pd.DataFrame, backends: tuple = SERVE_BACKENDS) -> str:
+    """One block per serving backend of the headline; each run's rows only (offline rows have no concurrency)."""
     rows = [
-        "| Concurrent calls | L1 inference p50 / p95 ms | L2 server p50 / p95 ms | L3 end-to-end p50 / p95 ms "
-        "| Windows dropped | GPU util % | Peak GPU MB |",
-        "|---|---|---|---|---|---|---|",
+        "| Backend | Concurrent calls | L1 inference p50 / p95 ms | L2 server p50 / p95 ms "
+        "| L3 end-to-end p50 / p95 ms | Windows dropped | GPU util % | Peak GPU MB |",
+        "|---|---|---|---|---|---|---|---|",
     ]
-    for conc in sorted(sub.concurrency.dropna().unique(), key=lambda x: float(x)):
-        s = sub[sub.concurrency == conc]
-        rows.append(
-            f"| {int(float(conc))} | {_lat(s, 'L1')} | {_lat(s, 'L2')} | {_lat(s, 'L3')} | "
-            f"{_val(s, 'windows_dropped')} | {_val(s, 'gpu_util')} | {_val(s, 'gpu_mem_peak_mb')} |"
-        )
-    return "\n".join(rows)
+    for run, backend in backends:
+        sub = df[(df.run == run) & (df.scope.fillna("") != "")]
+        for conc in sorted(sub.concurrency.dropna().unique(), key=lambda x: float(x)):
+            s = sub[sub.concurrency == conc]
+            rows.append(
+                f"| {backend} | {int(float(conc))} | {_lat(s, 'L1')} | {_lat(s, 'L2')} | {_lat(s, 'L3')} | "
+                f"{_val(s, 'windows_dropped')} | {_val(s, 'gpu_util')} | {_val(s, 'gpu_mem_peak_mb')} |"
+            )
+    return "\n".join(rows) if len(rows) > 2 else "—"
 
 
 def replace_block(text: str, name: str, body: str) -> str:
