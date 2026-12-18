@@ -331,11 +331,14 @@ def test_push_uploads_the_model_then_pins_it_in_the_space(tmp_path, monkeypatch)
     assert json.loads(space_files["model.json"])["revision"] == "f" * 40
 
 
-def test_model_card_has_front_matter_and_only_pending_numbers():
+def test_model_card_has_front_matter_and_a_value_in_every_metric_row():
     card = (ROOT / "MODEL_CARD.md").read_text()
     assert card.startswith("---\nlicense: cc-by-sa-3.0\n")
     rows = [ln for ln in card.splitlines() if ln.startswith("| ASVspoof") or ln.startswith("| ONNX")]
-    assert rows and all("| PENDING |" in ln for ln in rows)
+    values = [ln.split("|")[3].strip() for ln in rows]
+    # Each row is either still PENDING or filled from results.csv, and names the rows it came from.
+    assert rows and all(v == "PENDING" or any(c.isdigit() for c in v) for v in values)
+    assert all("`" in ln.split("|")[4] for ln in rows)
 
 
 # --- the UI --------------------------------------------------------------------------------------------------------
