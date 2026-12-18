@@ -8,14 +8,24 @@ other systems except where a published row is labelled as such.*
 The countermeasure is a WavLM-base front end (94.8 M parameters, 13 hidden states mixed by learned softmax weights)
 feeding the AASIST graph-attention back end, trained end to end on 4 s crops and scored on the first 4 s of each
 utterance; the score is the bona fide-minus-spoof logit difference. ASVspoof 5 Track 1 eval has 680,774 utterances:
-16 attacks (A17–A32) that do not occur in train or dev, three of them adversarial (Malafide, Malacopula), each utterance
+16 attacks (A17–A32) that do not occur in train or dev, seven of them adversarial (Malafide A18/A20/A23, Malacopula
+A27/A30–A32), each utterance
 passed through one of 12 codec conditions (C00 uncompressed, C01–C11 codecs) that the training data never contains.
 C08–C11 are narrowband telephone channels (Opus-NB, AMR-NB, Speex-NB, simulated PSTN) and form the "phone group" in
-every table below. Three training variants differ only in augmentation: R3 trains on the clean studio audio, R4 adds
-a telephony channel simulation (8 kHz resampling, G.711 μ/A-law, G.726, GSM, bursty packet loss) plus RawBoost, and R5
-is R4 without RawBoost. The pipeline is gated on ASVspoof 2019 LA first (`docs/METHOD.md`, Gates): the released AASIST
-weights reproduce their published 0.83% EER (0.82%, 95% CI 0.72–0.98), and our metric code matches the official
-ASVspoof 5 evaluation package on real score files to 1e-10.
+every table below. The runs, all WavLM-base + AASIST with the same schedule:
+
+| Run | Training data | Augmentation | Role |
+|---|---|---|---|
+| R3 | ASVspoof 5 train | none | control: what the studio-trained model does on phone audio |
+| R4 (seeds 0, 1, 2) | ASVspoof 5 train | telephony channel (8 kHz, G.711 μ/A-law, G.726, GSM, bursty packet loss) + RawBoost | the augmentation recipe, with a seed spread |
+| R5 | ASVspoof 5 train | telephony channel, no RawBoost | RawBoost ablation |
+| R4d (headline) | ASVspoof 5 train + 2019 LA train (0.8/0.2 per epoch) | as R4 | corpus diversity; chosen on dev by the rule in METHOD.md |
+| R4d-adv | as R4d | as R4d, + one epoch of PGD fine-tuning | adversarial-training trade-off |
+
+Two more eval sets test transfer: ASVspoof 2019 LA eval (studio audio, different speakers and attacks) and ASVspoof 2021
+LA eval (the 2019 LA eval material sent over real telephone channels). The pipeline is gated on 2019 LA first
+(`docs/METHOD.md`, Gates): the released AASIST weights reproduce their published 0.83% EER (0.82%, 95% CI 0.72–0.98),
+and our metric code matches the official ASVspoof 5 evaluation package on the headline's 680,774 eval scores to 3e-11.
 
 ## 2. Domain shift, measured
 
