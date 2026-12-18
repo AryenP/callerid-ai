@@ -75,7 +75,8 @@ consent and notice design and a conversation with counsel; see `docs/INTEGRATION
 
 ## Open items the build session still owes
 
-- Time to detection on ASVspoof 5 calls through the service's alert rule (running on the PC tonight). On 2019 LA calls
-  it alerted a median 4.0 s after the spoof began and missed 1% of spoofed calls, but raised an alert on 6% of
-  genuine calls (`results/raw/ttd_r4d_wavlm_asv5la19_tel_la19.json`).
+- Recalibration on carrier audio (see Thresholds). Through the shipped alert rule, on 200 spliced ASVspoof 5 calls sent
+  through G.711 μ-law, R4d caught every spoofed call (median 3.0 s after the spoof began) but alerted on 42.5% of 200
+  genuine 40-second calls. Do not surface `alert` to families until the threshold is refitted on bona fide calls from
+  the live tests.
 - A public Hugging Face copy of the weights (needs the owner's token; not needed for the live test).

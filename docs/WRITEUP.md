@@ -48,7 +48,8 @@ group here, which suggests its filtering also removes the artefacts a CM relies 
 **White-box PGD** is a different threat model: the attacker has the weights. On 1,000 seeded 2019 LA eval spoofs,
 10-step L-inf PGD on the waveform took R4d's spoof miss at the dev threshold from 2.3% to 99.1%, 99.7% and 100% at
 eps 0.001, 0.003 and 0.01 (perturbation SNR 45, 36 and 26 dB): an undefended detector offers no protection against
-anyone who has its weights. ASVspoof 5 eval PGD: PENDING.
+anyone who has its weights. On 1,000 ASVspoof 5 eval spoofs the same attack took miss from 7.5% to 100% at every eps
+tried (SNR 45, 36 and 26 dB).
 
 **One epoch of PGD fine-tuning did not fix it.** R4d-adv (pre-registered in METHOD.md before it ran) replaced each
 batch's spoof rows with 3-step PGD at eps 0.003. Clean full-dev EER rose from 1.98% to 6.33%, and on 2019 LA PGD still
@@ -79,7 +80,12 @@ which is what the live test below starts to do.
 Through that rule, on 200 spliced calls built from 2019 LA eval (20 s bona fide, then an attack unseen in training),
 R4d alerted a median 4.0 s (95% CI 3–4) after the spoof began, 6.0 s at the 90th percentile, and never alerted on 1%
 of spoofed calls; it also alerted on 6% (3–9.5%) of 200 all-bona-fide calls, which is the per-window false-alarm
-problem above compounded over 40 s. ASVspoof 5 calls: PENDING.
+problem above compounded over 40 s. On 200 spliced calls built from ASVspoof 5 eval and sent through G.711 μ-law, it
+alerted on every spoofed call, a median 3.0 s (3–4) after the spoof began and 5 s at the 90th percentile, but it also
+alerted on **42.5% (36–50%) of 200 all-bona-fide calls**. A per-window false-alarm rate near 8% at the dev threshold
+becomes a coin flip per 40-second call. As shipped, threshold and alert rule are not usable on phone audio; they have to
+be recalibrated on bona fide carrier calls, and the alert rule probably needs a longer window than two seconds of
+agreement.
 
 **Live, through a real carrier.** The CPU int8 service was reached by Twilio over a public tunnel. The owner's own voice
 for 68 s: 65 windows scored, 64 decided likely real and one uncertain, median p(synthetic) 0.002, no alert. Stock
