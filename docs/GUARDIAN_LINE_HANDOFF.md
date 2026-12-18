@@ -67,6 +67,24 @@ The rule for this project is that no real person's voice is cloned and no third 
 3. Repeat 1 in a noisy room and over speakerphone, to see the false-alarm side under realistic conditions.
 4. Send the recorded JSON (no audio) back to the build session; it becomes the "live Twilio" row in the write-up.
 
+## Live test so far (2026-12-17)
+
+Served by the CPU int8 service on the PC behind a cloudflared quick tunnel; every result was recorded off
+`/ws/results` (scores only) and turned into rows by `python -m callerid.bench.live_calls <jsonl> --run <run>`.
+
+| Call | What was on the line | Windows | Alert | Median p(synthetic) |
+|---|---|---|---|---|
+| live-1 | owner's own voice, 68 s | 65 | no | 0.002 |
+| synth-polly-joanna-neural | Amazon Polly Joanna (neural) | 28 | yes, at 16 s | 0.705 |
+| synth-polly-matthew-neural | Amazon Polly Matthew (neural) | 20 | yes, at 6 s | 0.381 |
+| synth-polly-ruth-generative | Amazon Polly Ruth (generative) | 29 | no | 0.126 |
+| synth-google-neural2-d | Google Neural2-D | 24 | no | 0.132 |
+| synth-google-chirp3-aoede (2 calls) | Google Chirp 3, voice Aoede | 24, 25 | yes, but from isolated spikes | 0.009, low |
+
+Still to run: the blind playlist, a noisy room and speakerphone (steps 2–3 above). **Name every call's `call_id`
+`live-<n>` for your own voice and `synth-<provider>-<voice>` for a stock TTS voice**; the converter labels calls from
+that prefix. When those calls are in, refit the threshold on the `live-*` windows before any alert is shown to a family.
+
 ## Privacy and consent
 
 California is an all-party-consent state for recording confidential communications (Penal Code §632). The test calls
