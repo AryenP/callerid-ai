@@ -1,12 +1,12 @@
 {
-  "root": "/home/aryenp/data/asvspoof",
-  "generated_at": "2026-12-17T07:47:12+00:00",
+  "root": "/data/asvspoof",
+  "generated_at": "2026-12-17T23:59:52+00:00",
   "datasets": {
     "la19": {
       "train": {
         "status": "ok",
-        "protocol": "/home/aryenp/data/asvspoof/2019/LA/ASVspoof2019_LA_cm_protocols/ASVspoof2019.LA.cm.train.trn.txt",
-        "audio_dir": "/home/aryenp/data/asvspoof/2019/LA/ASVspoof2019_LA_train/flac",
+        "protocol": "/data/asvspoof/2019/LA/ASVspoof2019_LA_cm_protocols/ASVspoof2019.LA.cm.train.trn.txt",
+        "audio_dir": "/data/asvspoof/2019/LA/ASVspoof2019_LA_train/flac",
         "audio_dir_exists": true,
         "n": 25380,
         "by_key": {
@@ -33,8 +33,8 @@
       },
       "dev": {
         "status": "ok",
-        "protocol": "/home/aryenp/data/asvspoof/2019/LA/ASVspoof2019_LA_cm_protocols/ASVspoof2019.LA.cm.dev.trl.txt",
-        "audio_dir": "/home/aryenp/data/asvspoof/2019/LA/ASVspoof2019_LA_dev/flac",
+        "protocol": "/data/asvspoof/2019/LA/ASVspoof2019_LA_cm_protocols/ASVspoof2019.LA.cm.dev.trl.txt",
+        "audio_dir": "/data/asvspoof/2019/LA/ASVspoof2019_LA_dev/flac",
         "audio_dir_exists": true,
         "n": 24844,
         "by_key": {
@@ -61,8 +61,8 @@
       },
       "eval": {
         "status": "ok",
-        "protocol": "/home/aryenp/data/asvspoof/2019/LA/ASVspoof2019_LA_cm_protocols/ASVspoof2019.LA.cm.eval.trl.txt",
-        "audio_dir": "/home/aryenp/data/asvspoof/2019/LA/ASVspoof2019_LA_eval/flac",
+        "protocol": "/data/asvspoof/2019/LA/ASVspoof2019_LA_cm_protocols/ASVspoof2019.LA.cm.eval.trl.txt",
+        "audio_dir": "/data/asvspoof/2019/LA/ASVspoof2019_LA_eval/flac",
         "audio_dir_exists": true,
         "n": 71237,
         "by_key": {
@@ -98,8 +98,8 @@
     "asv5": {
       "train": {
         "status": "ok",
-        "protocol": "/home/aryenp/data/asvspoof/5/ASVspoof5.train.tsv",
-        "audio_dir": "/home/aryenp/data/asvspoof/5/flac_T",
+        "protocol": "/data/asvspoof/5/ASVspoof5.train.tsv",
+        "audio_dir": "/data/asvspoof/5/flac_T",
         "audio_dir_exists": true,
         "n": 182357,
         "by_key": {
@@ -125,13 +125,13 @@
           "M": 92236
         },
         "files_checked": 200,
-        "files_found": 108
+        "files_found": 200
       },
       "dev": {
         "status": "ok",
-        "protocol": "/home/aryenp/data/asvspoof/5/ASVspoof5.dev.track_1.tsv",
-        "audio_dir": "/home/aryenp/data/asvspoof/5/flac_D",
-        "audio_dir_exists": false,
+        "protocol": "/data/asvspoof/5/ASVspoof5.dev.track_1.tsv",
+        "audio_dir": "/data/asvspoof/5/flac_D",
+        "audio_dir_exists": true,
         "n": 140950,
         "by_key": {
           "bonafide": 31334,
@@ -156,13 +156,13 @@
           "M": 71863
         },
         "files_checked": 200,
-        "files_found": 0
+        "files_found": 200
       },
       "eval": {
         "status": "ok",
-        "protocol": "/home/aryenp/data/asvspoof/5/ASVspoof5.eval.track_1.tsv",
-        "audio_dir": "/home/aryenp/data/asvspoof/5/flac_E_eval",
-        "audio_dir_exists": false,
+        "protocol": "/data/asvspoof/5/ASVspoof5.eval.track_1.tsv",
+        "audio_dir": "/data/asvspoof/5/flac_E_eval",
+        "audio_dir_exists": true,
         "n": 680774,
         "by_key": {
           "bonafide": 138688,
@@ -204,6 +204,49 @@
         "by_gender": {
           "F": 358278,
           "M": 322496
+        },
+        "files_checked": 200,
+        "files_found": 200
+      }
+    },
+    "la21": {
+      "eval": {
+        "status": "ok",
+        "protocol": "/data/asvspoof/2021/keys/LA/CM/trial_metadata.txt",
+        "audio_dir": "/data/asvspoof/2021/ASVspoof2021_LA_eval/flac",
+        "audio_dir_exists": false,
+        "n": 148176,
+        "by_key": {
+          "bonafide": 14816,
+          "spoof": 133360
+        },
+        "by_attack": {
+          "-": 14816,
+          "A07": 10238,
+          "A08": 10368,
+          "A09": 10152,
+          "A10": 10318,
+          "A11": 10276,
+          "A12": 10259,
+          "A13": 10302,
+          "A14": 10234,
+          "A15": 10235,
+          "A16": 10390,
+          "A17": 10239,
+          "A18": 10148,
+          "A19": 10201
+        },
+        "by_codec": {
+          "LA-C1": 19421,
+          "LA-C2": 19436,
+          "LA-C3": 19384,
+          "LA-C4": 19375,
+          "LA-C5": 23520,
+          "LA-C6": 23520,
+          "LA-C7": 23520
+        },
+        "by_gender": {
+          "-": 148176
         },
         "files_checked": 200,
         "files_found": 0
