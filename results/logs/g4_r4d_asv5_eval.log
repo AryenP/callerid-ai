@@ -1,0 +1,8 @@
+official package: /home/aryenp/src/asvspoof5/evaluation-package
+trials: 680774 (138688 bona fide)
+metric        ours  official   abs diff  parity
+min_dcf   0.201027  0.201027   5.55e-17  ok
+eer       0.072436  0.072436   1.57e-12  ok
+cllr      1.148677  1.148677   2.97e-11  ok
+act_dcf   0.340330  0.340330   0.00e+00  ok
+parity: all metrics agree

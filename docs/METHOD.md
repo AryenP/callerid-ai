@@ -113,7 +113,7 @@ called, not vendored).
 | G1 pipeline | original AASIST with released weights reproduces 0.83% EER on 2019 LA eval within ±0.15 | **pass**: 0.82% (95% CI 0.72–0.98), minDCF 0.0236 (R0, `results.csv`) |
 | G2 model | SSL+AASIST overfits one batch; finite logits in fp32 and bf16 | **pass**: `tests/test_model.py` (`test_overfit_one_batch`, `test_bf16_autocast_finite`, `test_real_wavlm_base` on the GPU, 94,796,423 parameters) |
 | G3 collapse | epoch-1 dev EER < 20% (2019 LA) and < 30% (ASVspoof 5) | **pass** on 2019 LA: R2 0.75%, R1 0.86% after epoch 1 (`results/logs/*/train_log.csv`); ASVspoof 5 runs pending |
-| G4 parity | our minDCF/EER/actDCF/Cllr match the official package to 3 decimals on the headline eval scores | **pass** on 2019 LA eval for R0 and R2: all four metrics agree with the official ASVspoof 5 package, largest absolute difference 1.8e-10 (Cllr); synthetic check agrees to 1e-11. To be re-run on the ASVspoof 5 eval scores |
+| G4 parity | our minDCF/EER/actDCF/Cllr match the official package to 3 decimals on the headline eval scores | **pass** on 2019 LA eval for R0 and R2: all four metrics agree with the official ASVspoof 5 package, largest absolute difference 1.8e-10 (Cllr); synthetic check agrees to 1e-11. Re-run on the headline's (R4d) 680,774 ASVspoof 5 eval scores: minDCF 0.201027, EER 0.072436, raw Cllr 1.148677 and actDCF 0.340330 match the official package, largest difference 3.0e-11 (`results/logs/g4_r4d_asv5_eval.log`) |
 <!-- END:gates -->
 
 ## Environment
