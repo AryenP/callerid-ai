@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import subprocess
 from collections.abc import Callable, Iterator
 from typing import Literal
 
@@ -15,8 +16,24 @@ SAMPLE_RATE = 16000
 Augment = Callable[[np.ndarray, np.random.Generator], np.ndarray]
 
 
+def _read_ffmpeg(path: str) -> tuple[np.ndarray, int]:
+    """Decode with ffmpeg to 16-bit PCM, scaled exactly as libsndfile scales PCM_16 to float32 (x / 32768)."""
+    sr = sf.info(path).samplerate
+    out = subprocess.run(
+        ["ffmpeg", "-v", "error", "-nostdin", "-i", path, "-f", "s16le", "-acodec", "pcm_s16le", "-ac", "1", "pipe:1"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    return (np.frombuffer(out, dtype="<i2").astype(np.float32) / 32768.0)[:, None], sr
+
+
 def read_wave(path: str) -> np.ndarray:
-    wave, sr = sf.read(path, dtype="float32", always_2d=True)
+    try:
+        wave, sr = sf.read(path, dtype="float32", always_2d=True)
+    except RuntimeError:
+        # libsndfile's FLAC decoder rejects about 44% of the ASVspoof 2021 LA eval files ("unknown error in flac
+        # decoder") although their headers read and ffmpeg decodes them cleanly; fall back to ffmpeg for those.
+        wave, sr = _read_ffmpeg(path)
     if sr != SAMPLE_RATE:
         raise ValueError(f"{path}: expected {SAMPLE_RATE} Hz, got {sr}")
     if wave.shape[0] == 0:
