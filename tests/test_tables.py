@@ -88,3 +88,15 @@ def test_table5_keeps_each_backend_to_its_own_rows():
     assert "PyTorch bf16 | 4 |" in out and "TensorRT FP16 | 4 |" in out
     assert "999" not in out and "50.0 / 55.0" in out and "9.0 / 17.0" in out
     assert tables.table5(df.iloc[2:]) == "—"
+
+
+def test_table3_reads_codec_and_phone_group_subsets():
+    df = pd.DataFrame(
+        [
+            _row(tables.HEADLINE, "eer", 0.05, subset="codec", condition="C09", attack="pooled"),
+            _row(tables.HEADLINE, "eer", 0.08, subset="phone_group", condition=tables.PHONE_LABEL, attack="pooled"),
+        ]
+    )
+    out = tables.table3(df)
+    assert "| C09 AMR-NB 8k | 5.00" in out and "pooled** | 8.00" in out
+

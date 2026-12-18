@@ -19,11 +19,16 @@ from callerid.eval.breakdown import PHONE_CODECS  # noqa: E402
 from callerid.eval.metrics import det_curve  # noqa: E402
 from callerid.evaluate import load_scores, split_scores  # noqa: E402
 from callerid.report.results import read_results  # noqa: E402
-from callerid.report.tables import CODECS, RUN_LABELS, latest  # noqa: E402
+from callerid.report.tables import CODECS, HEADLINE, RUN_LABELS, latest  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "results" / "plots"
-COLORS = {"r3_wavlm_asv5_clean": "#7a7a7a", "r4_wavlm_asv5_tel": "#1f77b4", "r5_wavlm_asv5_tel_norb": "#ff7f0e"}
+COLORS = {
+    "r3_wavlm_asv5_clean": "#7a7a7a",
+    "r4_wavlm_asv5_tel": "#1f77b4",
+    "r5_wavlm_asv5_tel_norb": "#ff7f0e",
+    HEADLINE: "#2ca02c",
+}
 
 
 def try_scores(run: str, dataset: str = "asv5", split: str = "eval") -> pd.DataFrame | None:
@@ -70,13 +75,19 @@ def plot_det(scores: dict[str, pd.DataFrame]) -> None:
 
 
 def plot_codec_bars(res: pd.DataFrame) -> None:
-    sub = res[(res.eval_set == "asv5_eval") & (res.metric == "eer") & res.condition.isin(CODECS) & res.run.isin(COLORS)]
+    sub = res[
+        (res.eval_set == "asv5_eval")
+        & (res.subset == "codec")
+        & (res.metric == "eer")
+        & res.condition.isin(CODECS)
+        & res.run.isin(COLORS)
+    ]
     if sub.empty:
         return
     runs = [r for r in COLORS if r in set(sub.run)]
     x = np.arange(len(CODECS))
     w = 0.8 / len(runs)
-    fig, ax = plt.subplots(figsize=(11, 4.2))
+    fig, ax = plt.subplots(figsize=(13, 4.4))
     for k, run in enumerate(runs):
         r = sub[sub.run == run].set_index("condition").reindex(list(CODECS))
         v = 100 * r.value.to_numpy(dtype=float)
@@ -93,7 +104,7 @@ def plot_codec_bars(res: pd.DataFrame) -> None:
             color=COLORS[run],
         )
     ax.set_xticks(x)
-    ax.set_xticklabels([f"{c}\n{CODECS[c]}" for c in CODECS], fontsize=8)
+    ax.set_xticklabels([f"{c}\n" + CODECS[c].replace(" ", "\n", 1) for c in CODECS], fontsize=7)
     ax.axvspan(7.5, 11.5, color="#f0e6c8", alpha=0.5, zorder=0)
     ax.text(9.5, ax.get_ylim()[1] * 0.95, "narrowband phone codecs", ha="center", fontsize=9)
     ax.set_ylabel("EER (%)")
@@ -104,8 +115,8 @@ def plot_codec_bars(res: pd.DataFrame) -> None:
     plt.close(fig)
 
 
-def plot_attack_bars(res: pd.DataFrame, run: str = "r4_wavlm_asv5_tel") -> None:
-    sub = res[(res.run == run) & (res.eval_set == "asv5_eval") & (res.metric == "eer") & (res.attack.fillna("") != "")]
+def plot_attack_bars(res: pd.DataFrame, run: str = HEADLINE) -> None:
+    sub = res[(res.run == run) & (res.eval_set == "asv5_eval") & (res.metric == "eer") & (res.subset == "attack")]
     if sub.empty:
         return
     sub = sub.sort_values("attack")
@@ -123,7 +134,7 @@ def plot_attack_bars(res: pd.DataFrame, run: str = "r4_wavlm_asv5_tel") -> None:
 
 
 def plot_histograms(scores: dict[str, pd.DataFrame]) -> None:
-    runs = [r for r in ("r3_wavlm_asv5_clean", "r4_wavlm_asv5_tel") if r in scores]
+    runs = [r for r in ("r3_wavlm_asv5_clean", HEADLINE) if r in scores]
     if not runs:
         return
     fig, axes = plt.subplots(len(runs), 2, figsize=(10, 3.2 * len(runs)), squeeze=False)

@@ -156,8 +156,10 @@ def table3(df: pd.DataFrame, phone_only: bool = False) -> str:
     conds = [PHONE_LABEL] if phone_only else [*CODECS.keys(), PHONE_LABEL]
     for c in conds:
         label = "**Phone group C08–C11 pooled**" if c == PHONE_LABEL else f"{c} {CODECS[c]}"
+        sub = "phone_group" if c == PHONE_LABEL else "codec"  # breakdown.py's subset names
         cells = [
-            f"{cell(df, r, 'asv5_eval', c, 'eer', True)} / {cell(df, r, 'asv5_eval', c, 'min_dcf', False, ci=False)}"
+            f"{cell(df, r, 'asv5_eval', c, 'eer', True, subset=sub)} / "
+            f"{cell(df, r, 'asv5_eval', c, 'min_dcf', False, ci=False, subset=sub)}"
             for r in runs
         ]
         rows.append(f"| {label} | " + " | ".join(cells) + " |")
@@ -165,7 +167,7 @@ def table3(df: pd.DataFrame, phone_only: bool = False) -> str:
 
 
 def table4(df: pd.DataFrame, run: str = HEADLINE) -> str:
-    sub = df[(df.run == run) & (df.eval_set == "asv5_eval") & (df.attack.fillna("") != "")]
+    sub = df[(df.run == run) & (df.eval_set == "asv5_eval") & (df.subset == "attack")]
     if sub.empty:
         return "—"
     rows = ["| Attack | Type | EER % | minDCF |", "|---|---|---|---|"]
@@ -177,10 +179,8 @@ def table4(df: pd.DataFrame, run: str = HEADLINE) -> str:
             if a in MALACOPULA
             else "TTS / VC"
         )
-        rows.append(
-            f"| {a} | {kind} | {cell(df, run, 'asv5_eval', 'pooled', 'eer', True, ci=False, attack=a)} | "
-            f"{cell(df, run, 'asv5_eval', 'pooled', 'min_dcf', False, ci=False, attack=a)} |"
-        )
+        c = partial(cell, df, run, "asv5_eval", "pooled", ci=False, attack=a, subset="attack")
+        rows.append(f"| {a} | {kind} | {c('eer', True)} | {c('min_dcf', False)} |")
     return "\n".join(rows)
 
 
