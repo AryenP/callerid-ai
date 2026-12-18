@@ -48,6 +48,12 @@ can have been informed by eval results.
   this config): one epoch from R4d's best checkpoint with each batch's spoof rows replaced by 3-step PGD at eps 0.003.
   Reported as a trade-off row: PGD spoof miss at eps 0.001/0.003/0.01 (same 1,000 seeded spoofs, 10 steps) next to
   clean full-dev and eval minDCF. Not eligible as the headline, whatever its dev numbers.
+- **ASVspoof 2021 LA** (added 2026-12-17 ~16:55, after the audio was verified complete and before any 2021 score existed):
+  R3, R4, R5 and R4d each scored once on its 148,176 eval-phase trials, with the ASVspoof 5 dev calibration and
+  threshold unchanged. Reported per transmission condition and as two pooled groups: codec types the telephony
+  augmentation imitates (LA-C2 a-law, LA-C5 μ-law, LA-C6 GSM) and types it never saw (LA-C3 real PSTN/VoIP, LA-C4
+  G.722, LA-C7 Opus). R4d trained on 2019 LA, whose speakers and attacks (A07-A19 aside) overlap 2021 LA's source
+  material, so its 2021 numbers are not an unseen-domain test and are labelled as such.
 - **Test-time multi-crop** (`--crops 3`) is applied to the headline only, and reported as a separate row, never
   substituted for the single-window numbers the service actually produces.
 

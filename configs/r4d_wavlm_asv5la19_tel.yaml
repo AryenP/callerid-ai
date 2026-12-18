@@ -7,7 +7,7 @@ train_sets:
   - {dataset: la19, split: train, weight: 0.2}
 select: {dataset: asv5, split: dev, split_list: dev_sel}
 dev_set: {dataset: asv5, split: dev}
-eval_sets: [{dataset: asv5, split: eval}, {dataset: la19, split: eval}]
+eval_sets: [{dataset: asv5, split: eval}, {dataset: la19, split: eval}, {dataset: la21, split: eval}]
 aug:
   telephony: {p: 0.6, bandpass_p: 0.5, codec_weights: {mulaw: 0.35, alaw: 0.25, g726: 0.2, gsm: 0.2},
               loss_p: 0.5, loss_rate: [0.01, 0.10], burst: [1.0, 3.0], conceal_repeat_p: 0.7, persistent: true}

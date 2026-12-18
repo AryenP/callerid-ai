@@ -2,6 +2,6 @@ run: r3_wavlm_asv5_clean
 train: {dataset: asv5, extra: []}
 select: {dataset: asv5, split: dev, split_list: dev_sel}
 dev_set: {dataset: asv5, split: dev}
-eval_sets: [{dataset: asv5, split: eval}, {dataset: la19, split: eval}]
+eval_sets: [{dataset: asv5, split: eval}, {dataset: la19, split: eval}, {dataset: la21, split: eval}]
 aug: null
 gate_g3_epoch1_dev_eer_max: 0.30
