@@ -81,20 +81,25 @@ Measured values are filled in by `make report` once the headline run is evaluate
 
 ## Capacity
 
-Table 5 (`results/tables/table5_service.md`) gives p50/p95 latency per window at 1, 4, 16 and 64 concurrent calls on
-one RTX 4070 (bf16, 4 s window, 1 s hop, 60 s synthetic Twilio calls). At 64 calls no window was dropped and the
-end-to-end p95 stayed near 115 ms, a ninth of the 1 s hop, with the GPU about a third busy; the test did not go
-higher, so 64 is a measured floor on capacity, not a ceiling. Two caveats for planning: single-call latency (~110 ms)
-is higher than at 4 calls (~50 ms) because the idle GPU drops to a low power state (METHOD.md, Environment), and
-all calls here are synthetic audio on a loopback socket, so real network time comes on top of L3. A CPU path exists
-(`--onnx` with the int8 export) for hosts without a GPU; its latency is not in the table yet.
+Table 5 in the README (`results/tables/table5_service.md`) gives p50/p95 latency per window at 1, 4, 16 and 64
+concurrent calls on one RTX 4070 for the headline R4d (4 s window, 1 s hop, 60 s synthetic Twilio calls), served two
+ways. PyTorch bf16: end-to-end p95 108 ms at 64 calls. TensorRT FP16: p95 17.7 ms at 64 calls (9.4 ms p50). No window
+was dropped at any load with either backend; the test did not go above 64 calls, so 64 is a measured floor on
+capacity, not a ceiling. Single-call latency is higher than at 4 calls because the idle GPU drops to a low power state
+(METHOD.md, Environment), and all calls are synthetic audio on a loopback socket, so real network time comes on top of
+L3. Without a GPU, the int8 ONNX export with its own calibration scores a window in 122 ms on 4 CPU threads (fp32:
+148 ms); one call needs one window per second, which is how the live Twilio test was served.
 
 ## Known gaps
 
-- Training and evaluation data are ASVspoof 5 (TTS and voice-conversion systems from 2023–24). Voices from current
-  commercial cloning services are not covered unless the fresh-attack evaluation in the write-up says so.
-- No real carrier audio was used; the narrowband conditions are codec simulations plus, where reported, ASVspoof 2021's
-  transmitted audio.
-- Adversaries can target the detector (the Malafide rows in Table 4 are attacks crafted against this back end).
+- **The dev-fitted threshold is not usable on phone audio as is**: through the two-window alert rule it alerted on
+  42.5% of 200 genuine 40-second calls sent through G.711. Refit on bona fide calls from the target carrier first.
+- Training and evaluation data are ASVspoof 5 and 2019 LA (TTS and voice-conversion systems up to 2024). In six live
+  calls, the newest provider voices (Amazon Polly generative, Google Neural2) raised no alert; current commercial
+  voices are the open risk.
+- Real carrier evidence is one own-voice live call (no alert) plus ASVspoof 2021 LA's transmitted audio, on which only
+  R4d, trained with 2019 LA, does well (3.83% EER); models trained on ASVspoof 5 alone do not transfer (23–33%).
+- Adversaries can target the detector: Malafide (crafted against CM back ends) costs about 1.5x the ordinary-attack
+  EER, and white-box PGD on the waveform takes spoof miss to 100%.
 - Any model update needs the same evaluation gate before deployment: official-package parity, codec table, operating point.
 - The detector is a signal, not a verdict. It must not be used to accuse an individual.
