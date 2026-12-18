@@ -153,4 +153,49 @@ generative voices are the hard case.
 
 ## Interview notes
 
-<!-- pending: short answers with numbers from this repo for the questions in the brief's section 13 -->
+Short answers, each with the number from this repository that backs it.
+
+- **EER vs minDCF vs actDCF.** EER is threshold-free and symmetric; minDCF prices a miss and a false alarm at the
+  challenge's costs (C_miss 1, C_fa 10, P_spoof 0.05) at the best threshold, which is why ASVspoof 5 made it primary.
+  actDCF uses the threshold the system actually commits to, so it needs calibrated scores: R4d's actDCF is 0.340 on raw
+  scores and 0.204 after the dev-fitted calibration, against a minDCF of 0.201.
+- **Held-out attacks and codecs, dev-only selection.** All 16 eval attacks and all codecs are unseen in training. The
+  headline rule (lowest full-dev minDCF among R4, R5, R4d) was committed to METHOD.md before any eval score existed, and
+  evaluate.py has no path from eval metrics to a choice. The rule picked R4d (7.24% EER); R5 is better on eval (6.51%)
+  and is not promoted.
+- **Open vs closed, and the 29% baseline.** WavLM pretraining and the 2019 LA data make every run here open-condition;
+  the AASIST baseline (29.12%) is closed-condition, so beating it is not the claim. The open-condition reference is the
+  best published fused system at 2.59%; a single model at 6.51–7.24% is not state of the art.
+- **What WavLM brings, and a confound.** Self-supervised features learned by masked prediction on real speech carry
+  fine spectral and temporal structure that vocoders get wrong. The learned layer weights stayed within 1.8% of uniform
+  in R1–R3, so no single layer dominates here. WavLM-base was pretrained on LibriSpeech (960 h of LibriVox audiobooks),
+  and ASVspoof 5's bona fide speech comes from Multilingual LibriSpeech, also LibriVox, so the front end may have heard
+  some of the same speakers; this project does not control for that.
+- **AASIST.** Two graph-attention branches, one over spectral sub-bands and one over time frames of the encoder output,
+  combined in a heterogeneous stacking layer, so an artefact localised in frequency and one localised in time can both
+  reach the decision.
+- **G.711 μ-law and band-limiting.** 8 kHz sampling keeps only 0–4 kHz (narrowband telephony passes about 0.3–3.4 kHz),
+  and μ-law compands each sample to 8 bits. Vocoder artefacts above 4 kHz are simply removed, which is why R3 goes from
+  6.08% EER on uncompressed audio to 13.01% on the phone codecs.
+- **Packet-loss concealment as a false-alarm source.** Concealment repeats or zeros 20 ms frames, which produces
+  discontinuities and periodic repetitions that look like synthesis glitches to a CM; it is one reason codecs multiply
+  false alarms (R4d flags 1.53% of real speech on C00 but 6.84% on the phone group at the dev threshold).
+- **RawBoost.** Linear and non-linear convolutive noise, impulsive signal-dependent noise, stationary signal-independent
+  noise. Here it hurt: dropping it improved eval EER by 1.05 points (paired CI 0.98–1.13).
+- **Adversarial robustness.** Malafide (A18, A20, A23) filters spoofs adversarially against a CM: R4d's mean EER on
+  them is 6.54% vs 4.27% on ordinary TTS/VC. White-box PGD on the waveform takes spoof miss to 100% at 26–45 dB SNR,
+  and one epoch of PGD fine-tuning did not fix it.
+- **False-positive cost and the threshold.** A family product ships one threshold and pays for every false alert in
+  trust. Ours was fixed on dev at 1% real-speech false alarm; on phone-channel eval audio it is 6.84–7.93% per window
+  and, through the two-window alert rule, 42.5% per 40-second genuine call. The fix is calibrating on carrier audio;
+  the live test (one genuine 68-second call, no alert) is the first step.
+- **Streaming design.** 4 s windows every 1 s, micro-batched across calls up to 16 windows, bounded queue with
+  drop-oldest per stream as back-pressure, EMA + two consecutive windows for the alert. Three latency scopes: model
+  only (L1), queue + model (L2), first audio byte of the window to result delivered (L3). TensorRT FP16 holds L3 p95
+  17.7 ms at 64 concurrent calls with no dropped windows.
+- **Privacy and consent.** The service stores scores, never audio. California requires all-party consent to record
+  confidential calls (Penal Code §632), so live tests used the owner's own voice and providers' stock TTS voices; no
+  real person's voice was cloned.
+- **Next.** Calibrate on real carrier calls; a dev set with codecs so selection rewards channel robustness; newer
+  generative TTS (the live test suggests Polly generative and Google Neural2 evade it); on-device profiling (AI Hub
+  script ready); fusing this score with Guardian Line's transcript scorer.
