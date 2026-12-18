@@ -57,7 +57,7 @@ Ours: 138,688 bona fide / 542,086 spoof eval trials. Published rows from the ASV
 <!-- BEGIN:table3_phone -->
 | Codec | R3 WavLM-base + AASIST, no aug EER % / minDCF | R4 + telephony aug + RawBoost EER % / minDCF | R5 telephony aug, no RawBoost EER % / minDCF | R4d = R4 + 2019 LA train EER % / minDCF |
 |---|---|---|---|---|
-| **Phone group C08–C11 pooled** | 13.01 (12.83–13.19) / 0.3105 | 8.16 (8.02–8.31) / 0.2031 | 7.12 (6.99–7.26) / 0.1805 | 6.95 (6.80–7.10) / 0.1878 |
+| **Phone group C08–C11 pooled** | 13.01 (12.83–13.19) / 0.3105 | 8.16 (8.02–8.31) / 0.2031 | 7.12 (6.99–7.26) / 0.1805 | 8.31 (8.16–8.49) / 0.2220 |
 <!-- END:table3_phone -->
 
 **Reproduce:** `make build && make data-check && make test && make train RUN=r4_wavlm_asv5_tel && make score RUN=r4_wavlm_asv5_tel SET=all && make eval RUN=r4_wavlm_asv5_tel && make report`

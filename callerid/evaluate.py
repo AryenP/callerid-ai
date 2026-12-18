@@ -54,6 +54,16 @@ def run_meta(cfg: dict) -> dict:
     }
 
 
+def tag_crops(rows: list[dict], crops: int) -> list[dict]:
+    """Mark every row from an N-crop evaluation as such: breakdown() names its own subsets (codec, phone_group,
+    attack), and without the tag those rows would read as the single-window numbers the service produces."""
+    if crops == 1:
+        return rows
+    return [
+        {**r, "subset": f"{r['subset']}_mc{crops}"} if not str(r["subset"]).endswith(f"_mc{crops}") else r for r in rows
+    ]
+
+
 def load_scores(
     cfg: dict,
     dataset: str,
@@ -235,6 +245,7 @@ def main() -> None:
                 )
         if (ev.attack != "-").any():
             rows += breakdown(scores_df, proto_df, by="attack", ci=False, base=base)
+    rows = tag_crops(rows, args.crops)
     append_rows(dirs["results"] / "results.csv", rows)
     print(f"appended {len(rows)} rows to {dirs['results'] / 'results.csv'}")
 
