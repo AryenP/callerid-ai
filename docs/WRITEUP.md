@@ -215,7 +215,7 @@ Short answers, each with the number from this repository that backs it.
   and one epoch of PGD fine-tuning did not fix it.
 - **False-positive cost and the threshold.** A family product ships one threshold and pays for every false alert in
   trust. Ours was fixed on dev at 1% real-speech false alarm; on phone-channel eval audio it is 6.84–7.93% per window
-  and, through the two-window alert rule, 42.5% per 40-second genuine call. The fix is calibrating on carrier audio;
+  and, through the two-window alert rule, 42.5% of simulated 40-second genuine calls. The fix is calibrating on carrier audio;
   the live test (one genuine 68-second call, no alert) is the first step.
 - **Streaming design.** 4 s windows every 1 s, micro-batched across calls up to 16 windows, bounded queue with
   drop-oldest per stream as back-pressure, EMA + two consecutive windows for the alert. Three latency scopes: model

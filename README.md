@@ -21,7 +21,8 @@ All numbers are from `results/results.csv`; Table 2 and the plots below are gene
    ones. Corpus diversity matters more than channel simulation.
 3. **The operating point is the product problem.** The threshold fixed on dev to flag 1% of real speech flags 1.53% of
    uncompressed eval speech but 7.93% overall, because dev has no codecs. Through the service's alert rule that is an
-   alert on 42.5% of genuine 40-second phone calls, while every spoofed call is caught within a median 3 s. A phone
+   alert on 42.5% of genuine 40-second calls simulated through G.711, while every spoofed call is caught within a median
+   3 s. A phone
    product must calibrate on carrier audio ([docs/WRITEUP.md](docs/WRITEUP.md), section 6).
 4. **The dev-selected headline is not the best eval model.** R4d was chosen on dev by a rule committed before any eval
    score existed; R5 is better on eval (6.51% vs 7.24% EER). The headline is not switched, and R4's three seeds span
